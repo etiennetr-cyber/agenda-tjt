@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.1.6';
+const VERSION='1.1.7';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -208,6 +208,7 @@ function recMatch(ev,d){
   const r=ev.rec||{type:'none'};
   if(r.type==='none')return iso(d)===ev.date;
   if(iso(d)<ev.date)return false;
+  if(r.except&&r.except.indexOf(iso(d))>=0)return false;
   if(r.jusqua&&iso(d)>r.jusqua)return false;
   if(r.count>0){let dt=dariISO(ev.date),n=0;while(iso(dt)<iso(d)){if(recMatchBase(ev,dt))n++;dt=addDays(dt,1);if(n>10000)return false}return recMatchBase(ev,d)&&n+1<=r.count}
   return recMatchBase(ev,d)}
@@ -352,7 +353,7 @@ function eventModal(m,evId,dateCible){
   +'<label>Notes</label><textarea id="fNotes" rows="2">'+(ev?esc(ev.notes||''):'')+'</textarea>'
   +'<div class="info">🎤 Dictée possible : « Dentiste pour Utilisateur 2, mardi 14h, répéter chaque 6 mois » — l\'appli remplit le formulaire, vous confirmez.</div>'
   +(ev&&ev.rec&&ev.rec.type!=='none'?'<div class="info">🔁 <b>Série récurrente</b> démarrée le '+fmtLong(dariISO(ev.date))+(dateCible&&dateCible!==ev.date?' — occurrence ouverte : '+fmtLong(dariISO(dateCible)):'')+'. Modifier (même la date) s\'applique à <b>toute la série</b>.</div>':'')
-  +'<div class="btns">'+(ev?'<button class="dang" onclick="supprEvent(\''+ev.id+'\')">Supprimer</button>':'')+'<button class="sec" onclick="closeModal()">Annuler</button><button class="prim" onclick="saveEvent('+(ev?'\''+ev.id+'\'':'null')+')">'+(ev?'Enregistrer':'Ajouter')+'</button></div>';
+  +'<div class="btns">'+(ev?'<button class="dang" onclick="supprEvent(\''+ev.id+'\','+(dateCible&&dateCible!==ev.date?'\''+dateCible+'\'':'null')+')">Supprimer</button>':'')+'<button class="sec" onclick="closeModal()">Annuler</button><button class="prim" onclick="saveEvent('+(ev?'\''+ev.id+'\'':'null')+')">'+(ev?'Enregistrer':'Ajouter')+'</button></div>';
   repChange()}
 function recSelectHtml(ev){const r=ev?(ev.rec||{type:'none'}):{type:'none'};
   return [['none','Aucune'],['daily','Quotidienne'],['weekly1','Chaque semaine (même jour)'],['weekly2','1 semaine sur 2'],['monthly-date','Chaque mois (même jour du mois)'],['monthly-ord','Chaque mois (le 1er mardi, etc.)'],['yearly','Chaque année']]
@@ -380,9 +381,17 @@ function saveEvent(evId){
   if(evId){const ev=DB.events.find(e=>e.id===evId);Object.assign(ev,{titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec});logAdd('event','✎ '+titre)}
   else{DB.events.push({id:uid('e'),titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec});logAdd('event','＋ '+titre)}
   saveDB();closeModal();render();toast('Événement '+(evId?'modifié':'ajouté')+' ✔')}
-function supprEvent(id){const i=DB.events.findIndex(e=>e.id===id);if(i<0)return;
-  if(!confirm('Supprimer cet événement (et toutes ses occurrences) ?'))return;
-  logAdd('event','🗑 '+DB.events[i].titre);DB.events.splice(i,1);saveDB();closeModal();render();toast('Événement supprimé')}
+function supprEvent(id,dateOcc){const i=DB.events.findIndex(e=>e.id===id);if(i<0)return;
+  const ev=DB.events[i];const r=ev.rec||{type:'none'};
+  if(r.type!=='none'&&dateOcc&&dateOcc!==ev.date){
+    if(confirm('Supprimer seulement cette occurrence du '+fmtLong(dariISO(dateOcc))+' ?\n\nOK = cette occurrence seulement (la série continue)\nAnnuler = autre choix')){
+      if(!r.except)r.except=[];r.except.push(dateOcc);
+      logAdd('event','🗑 occurrence du '+dateOcc+' supprimée : '+ev.titre);saveDB();closeModal();render();
+      toast('Occurrence du '+fmtLong(dariISO(dateOcc))+' supprimée — série conservée');return}
+    if(!confirm('Supprimer TOUTE la série « '+ev.titre+' » ?\n\nOK = toute la série (début '+fmtLong(dariISO(ev.date))+')\nAnnuler = ne rien supprimer'))return;
+    logAdd('event','🗑 série : '+ev.titre);DB.events.splice(i,1);saveDB();closeModal();render();toast('Série supprimée');return}
+  if(!confirm('Supprimer cet événement'+(r.type!=='none'?' (et toutes ses occurrences)':'')+' ?'))return;
+  logAdd('event','🗑 '+ev.titre);DB.events.splice(i,1);saveDB();closeModal();render();toast('Événement supprimé')}
 
 /* --- dictée vocale --- */
 function voiceModal(m){
@@ -505,6 +514,7 @@ function icsExport(){
     else if(r.type==='yearly')out+='RRULE:FREQ=YEARLY\r\n';
     if(r.jusqua)out+=';UNTIL='+r.jusqua.replace(/-/g,'')+(ev.debut&&ev.debut!=='00:00'?'T235959Z':'');
     if(r.count)out+=';COUNT='+r.count;
+    if(r.except&&r.except.length)out+='\r\nEXDATE;VALUE=DATE:'+r.except.map(x=>x.replace(/-/g,'')).join(',');
     if(r.type!=='none')out+='\r\n';
     out+='END:VEVENT\r\n'});
   const blob=new Blob([icsPli(out)],{type:'text/calendar'});
@@ -594,7 +604,8 @@ function icsExtract(txt){
     else if(prop==='DTEND')cur.DTEND=val;
     else if(prop==='LOCATION')cur.LOCATION=val.replace(/\\,/g,',');
     else if(prop==='DESCRIPTION')cur.DESCRIPTION=val;
-    else if(prop==='RRULE')cur.RRULE=val}
+    else if(prop==='RRULE')cur.RRULE=val;
+    else if(prop==='EXDATE')cur.EXDATE=(cur.EXDATE?cur.EXDATE+',':'')+val}
   return {calName,events}}
 
 function buildEventFromIcs(cur){
@@ -605,7 +616,9 @@ function buildEventFromIcs(cur){
   return {id:uid('e'),uid:cur.uid||'',titre:cur.SUMMARY||'(sans titre)',date,debut:hm,
     duree:icsDuree(cur,hm),agenda:'',ico:'',priv:0,rappel:DB.rappelDef,
     lieu:cur.LOCATION||'',notes:(cur.DESCRIPTION||'').replace(/\\n/g,'\n').replace(/\\,/g,',').replace(/\\;/g,';'),
-    rec:cur.RRULE?rruleParse(cur.RRULE):{type:'none'}}}
+    rec:(function(){const r2=cur.RRULE?rruleParse(cur.RRULE):{type:'none'};
+      if(cur.EXDATE){r2.except=[];cur.EXDATE.split(',').forEach(x=>{const mx=x.match(/(\d{4})(\d{2})(\d{2})/);if(mx)r2.except.push(mx[1]+'-'+mx[2]+'-'+mx[3])})}
+      return r2})()}}
 function icsDuree(cur,hm){const md=(cur.DTEND||'').match(/T(\d{2})(\d{2})/);if(!md)return 60;
   const diff=(hm2mn(md[1]+':'+md[2])-hm2mn(hm)+1440)%1440;return Math.max(15,Math.round(diff/15)*15)}
 function rruleParse(v){const parts={};v.split(';').forEach(p=>{const kv=p.split('=');parts[kv[0].toUpperCase()]=kv[1]});  const f=(parts.FREQ||'').toUpperCase();const WD=['MO','TU','WE','TH','FR','SA','SU'];
