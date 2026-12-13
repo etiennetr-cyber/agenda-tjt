@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.1.2';
+const VERSION='1.1.3';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -165,9 +165,9 @@ function seedDB(){
       {id:'u2',nom:'Utilisateur 2',code:hash4('0000')},
       {id:'u3',nom:'Utilisateur 3',code:hash4('0000')}],
     agendas:[
-      {id:'ag1',nom:'Agenda 1',couleur:'#3b82f6',proprio:'u2'},
-      {id:'ag2',nom:'Agenda 2',couleur:'#ec4899',proprio:'u1'},
-      {id:'ag3',nom:'Agenda 3',couleur:'#22c55e',proprio:'u3'},
+      {id:'ag1',nom:'Agenda 1',couleur:'#22c55e',proprio:'u1'},
+      {id:'ag2',nom:'Agenda 2',couleur:'#3b82f6',proprio:'u2'},
+      {id:'ag3',nom:'Agenda 3',couleur:'#ec4899',proprio:'u3'},
       {id:'immo',nom:'RDV immo',couleur:'#6b7280',proprio:''},
       {id:'famille',nom:'Famille',couleur:'#eab308',proprio:''}],
     events:[],tasks:[],log:[],notified:{},affichage:{},rappelDef:30,vacances:[]};
