@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.1.1';
+const VERSION='1.1.2';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -470,6 +470,7 @@ function reglagesModal(m){
   +'<input type="file" id="jsonFile" accept=".json" style="display:none" onchange="importJson(this)">'
   +'<div class="info">☁️ <b>Synchro kDrive</b> : la synchronisation automatique entre les 3 appareils sera branchée avec votre Client ID Infomaniak lors de la mise au point (étape 5 du mode d\'emploi). En attendant : exporter/importer la base par fichier, ou « Partager » le fichier exporté vers l\'app kDrive.</div>'
   +'<div class="secTitle">🎓 Divers</div><div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="demoData()">🎬 Charger la base de démonstration</button><button class="sec" onclick="nettoiePasses()">🧹 Supprimer les événements passés</button></div>'
+  +'<div class="info" style="margin:8px 0">📦 Version de l\'application : <b id="appVersion">'+VERSION+'</b><br><button class="sec" style="margin-top:6px" onclick="forceUpdate()">🔄 Forcer la mise à jour de l\'application</button> <span style="font-size:.75rem;color:#94a3b8">à utiliser si l\'appli n\'affiche pas la bonne version</span></div>'
   +'<div class="info">Historique des modifications (200 dernières, horodatées) :<br>'+(DB.log.slice(0,12).map(l=>'<span style="color:#94a3b8">'+l.quand.replace('T',' ').slice(0,16)+'</span> — '+esc(l.qui)+' : '+esc(l.detail)).join('<br>')||'—')+'</div>'
   +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'}
 
@@ -623,6 +624,18 @@ function importJson(input){const f=input.files[0];if(!f)return;
   rd.readAsText(f)}
 
 /* ================= Nettoyage des événements passés ================= */
+function forceUpdate(){
+  toast('Mise à jour en cours…');
+  const fini=()=>location.replace(location.pathname+'?maj='+Date.now());
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.getRegistrations()
+      .then(rs=>Promise.all(rs.map(r=>r.unregister())))
+      .catch(()=>{})
+      .then(()=>{if('caches' in window)return caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))).catch(()=>{})})
+      .then(fini);
+    setTimeout(fini,4000)}
+  else fini()}
+
 function nettoiePasses(){
   const auj=iso(new Date());const avant=DB.events.filter(e=>{const finSerie=recFin(e);return finSerie&&finSerie<auj});
   if(!avant.length){toast('Aucun événement passé à supprimer');return}
