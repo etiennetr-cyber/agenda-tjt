@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.1.5';
+const VERSION='1.1.6';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -461,7 +461,7 @@ function reglagesModal(m){
   +'<div class="secTitle">🎨 Agendas (ajouter, renommer, couleur)</div>'+agLines
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.agendas.push({id:uid(\'ag\'),nom:\'Nouvel agenda\',couleur:\'#0ea5e9\',proprio:\'\'});saveDB();render();openModal(\'reglages\')">＋ Ajouter un agenda</button></div>'
   +'<div class="secTitle">🏖 Vacances scolaires (affichées en jaune pâle)</div>'+(vac||'<div style="font-size:.75rem;color:#94a3b8">Aucune période. Ajoutez les dates officielles de votre zone.</div>')
-  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.vacances=DB.vacances||[];DB.vacances.push({de:iso(new Date()),fin:iso(new Date()),nom:\'\'});saveDB();render();openModal(\'reglages\')">＋ Période</button></div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.vacances=DB.vacances||[];DB.vacances.push({de:iso(new Date()),fin:iso(new Date()),nom:\'\'});saveDB();render();openModal(\'reglages\')">＋ Période</button><button class="sec" onclick="vacancesZoneB()">🎒 Dates officielles Zone B (2026-2028)</button></div>'
   +'<div class="secTitle">📤📥 Import / export .ics</div><div class="info">Échangez avec l\'extérieur (Google Agenda, calendrier du téléphone, médecin…) : les récurrences sont conservées.</div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="icsExportUi()">📤 Exporter un .ics</button><button class="sec" onclick="document.getElementById(\'icsFile\').click()">📥 Importer .ics / zip</button></div>'
   +'<input type="file" id="icsFile" accept=".ics,.zip,text/calendar,application/zip" multiple style="display:none" onchange="icsImport(this);this.value=\&#39;\&#39;">'
@@ -635,6 +635,14 @@ function resetData(){
   DB.events=[];DB.tasks=[];DB.log=[];DB.notified={};
   logAdd('event','♻️ réinitialisation : '+n+' élément(s) effacé(s)');
   saveDB();render();openModal('reglages');toast('Base effacée ✔ — utilisateurs et agendas conservés')}
+
+function vacancesZoneB(){
+  const P=[['Vacances de la Toussaint 2026','2026-10-17','2026-11-01'],['Vacances de Noël 2026','2026-12-19','2027-01-03'],['Vacances d\'hiver 2027 (zone B)','2027-02-20','2027-03-07'],['Vacances de printemps 2027 (zone B)','2027-04-17','2027-05-02'],['Pont de l\'Ascension 2027 (zone B)','2027-05-05','2027-05-09'],['Vacances d\'été 2027 (zone B)','2027-07-03','2027-09-01'],['Vacances de la Toussaint 2027','2027-10-23','2027-11-07'],['Vacances de Noël 2027','2027-12-18','2028-01-02'],['Vacances d\'hiver 2028 (zone B)','2028-02-05','2028-02-20'],['Vacances de printemps 2028 (zone B)','2028-04-08','2028-04-23'],['Pont de l\'Ascension 2028 (zone B)','2028-05-24','2028-05-28'],['Vacances d\'été 2028 (zone B)','2028-07-04','2028-08-31']];
+  if(!DB.vacances)DB.vacances=[];
+  let ajout=0;
+  P.forEach(p=>{if(!DB.vacances.some(v=>v.de===p[1]&&v.fin===p[2])){DB.vacances.push({de:p[1],fin:p[2],nom:p[0]});ajout++}});
+  saveDB();render();openModal('reglages');
+  toast(ajout+' période(s) Zone B ajoutée(s)'+(ajout===0?' — déjà toutes présentes':' — calendrier officiel 2026-2028'))}
 
 function forceUpdate(){
   toast('Mise à jour en cours…');
