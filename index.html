@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.1.4';
+const VERSION='1.1.5';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -583,6 +583,9 @@ function icsExtract(txt){
     const ci=L.indexOf(':');if(ci<0)continue;
     const prop=L.slice(0,ci).split(';')[0].toUpperCase();const val=L.slice(ci+1);
     if(L==='BEGIN:VEVENT'){cur={rec:{type:'none'}};continue}
+    if(cur&&L.startsWith('BEGIN:')){cur._sub=true;continue}
+    if(cur&&L!=='END:VEVENT'&&L.startsWith('END:')){cur._sub=false;continue}
+    if(cur&&cur._sub)continue
     if(!cur){if(prop==='X-WR-CALNAME'&&!calName)calName=val.trim();continue}
     if(L==='END:VEVENT'&&cur){const e=buildEventFromIcs(cur);if(e)events.push(e);cur=null;continue}
     if(prop==='UID')cur.uid=val;
