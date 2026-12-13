@@ -14,6 +14,9 @@ Agenda partagé familial **100 % autonome** : un seul fichier `index.html`, aucu
 - **Dictée vocale** (Web Speech API sur Chrome/Android ; sur iPhone, le micro du clavier Siri dicte dans les champs) avec grammaire simple, pré-remplissage du formulaire, confirmation obligatoire
 - **Recherche globale** (événements + pense-bêtes)
 - **Import / export .ics** dans ⚙️ Réglages : récurrences (RRULE) conservées, compatible Google Agenda, Outlook, calendrier iPhone/Android ; dédoublonnage par UID.
+- **Import intelligent du passé** : par défaut, l'import **ignore les événements passés** (l'export Google contient tout l'historique depuis la création de l'agenda) ; les **séries récurrentes démarrées dans le passé sont conservées**. Une case permet de décocher ce filtre pour tout importer.
+- **Nettoyage** : bouton 🧹 *Supprimer les événements passés* dans ⚙️ Réglages → Divers (supprime les événements ponctuels passés ET les séries récurrentes terminées ; les séries encore actives sont conservées).
+- **Fins de série respectées (UNTIL / COUNT)** : une récurrence importée s'affiche seulement entre sa date de début et sa date de fin — une série hebdomadaire arrêtée en 2019 n'apparaît plus en 2026, une série annuelle sans fin de série continue d'apparaître chaque année. Export .ics : UNTIL et COUNT restitués.
 - **Import multi-agendas** : accepte le **zip d'export Google Agenda** (un .ics par agenda), plusieurs .ics à la fois, ou un .ics reçu de l'extérieur ; chaque agenda contenu est détecté (nom du calendrier) et vous choisissez sa destination, y compris **créer automatiquement un nouvel agenda** au nom du calendrier importé (couleur attribuée automatiquement)
 - **Jours fériés français** calculés automatiquement (fêtes fixes + algorithmes de Pâques/Ascension/Pentecôte) ; **périodes de vacances scolaires** renseignables dans les Réglages
 - **Historique des modifications** (200 dernières entrées, qui + quoi + horodatage)
