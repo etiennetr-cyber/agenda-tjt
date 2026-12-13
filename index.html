@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f172a">
+<title>Agenda TJT</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f172a'/%3E%3Crect x='6' y='7' width='20' height='19' rx='3' fill='%23eab308'/%3E%3Crect x='6' y='7' width='20' height='5' rx='3' fill='%23f59e0b'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bleu:#3b82f6;--rose:#ec4899;--vert:#22c55e;--gris:#6b7280;--jaune:#eab308;--bg:#f8fafc;--fg:#0f172a}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--fg);font-size:15px}
+button{cursor:pointer;font-family:inherit}
+input,select,textarea{font-family:inherit;font-size:.92rem;padding:8px;border:1px solid #cbd5e1;border-radius:8px;width:100%;background:#fff}
+/* ---------- PIN ---------- */
+#pin{position:fixed;inset:0;background:linear-gradient(160deg,#0f172a,#1e293b);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:50}
+#pin h1{color:#fff;font-size:1.3rem}
+#pin .users{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.uChip{padding:8px 14px;border-radius:999px;border:2px solid #ffffff55;background:#ffffff14;color:#fff;font-size:.85rem}
+.uChip.sel{border-color:#fff;background:#ffffff2a;font-weight:600}
+#dots{letter-spacing:6px;font-size:1.5rem;color:#fff;min-height:1.7rem}
+#pad{display:grid;grid-template-columns:repeat(3,64px);gap:10px}
+#pad button{height:54px;border-radius:14px;border:0;background:#ffffff22;color:#fff;font-size:1.25rem}
+#pad button:hover{background:#ffffff3a}
+#pinErr{color:#fca5a5;font-size:.8rem;min-height:1rem}
+/* ---------- entête ---------- */
+header{background:#fff;border-bottom:1px solid #e2e8f0;padding:8px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
+header .logo{font-weight:700;margin-right:4px;font-size:1rem}
+.vbtn{border:1px solid #cbd5e1;background:#fff;padding:5px 10px;font-size:.78rem}
+.vbtn:first-child{border-radius:8px 0 0 8px}
+.vbtn:last-child{border-radius:0 8px 8px 0}
+.vbtn.on{background:var(--fg);color:#fff;border-color:var(--fg)}
+.navbtn{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:5px 11px;font-size:.85rem}
+#lblDate{font-size:.88rem;font-weight:600;min-width:150px}
+.spacer{flex:1}
+.icoBtn{border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:6px 10px;font-size:.88rem;white-space:nowrap}
+.icoBtn.prim{background:var(--fg);color:#fff;border-color:var(--fg)}
+.badge{font-size:.62rem;background:#dc2626;color:#fff;border-radius:8px;padding:1px 5px;margin-left:3px;vertical-align:top}
+#bandeau{background:#eef2ff;color:#3730a3;padding:6px 14px;font-size:.8rem;border-bottom:1px solid #e2e8f0}
+#bandeau b{color:#1e3a8a}
+/* ---------- layout ---------- */
+#layout{display:flex;min-height:calc(100vh - 90px)}
+aside{width:240px;background:#fff;border-right:1px solid #e2e8f0;padding:12px;flex-shrink:0}
+aside h3{font-size:.7rem;text-transform:uppercase;color:#64748b;margin:14px 0 6px}
+.agLine{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:8px;font-size:.85rem}
+.agLine:hover{background:#f1f5f9}
+.dot{width:11px;height:11px;border-radius:3px;flex-shrink:0}
+.agLine.off{opacity:.4}
+.task{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;font-size:.83rem;border-bottom:1px dashed #e2e8f0}
+.task input{width:auto;margin-top:3px}
+.task.done label{text-decoration:line-through;color:#94a3b8}
+.hist{font-size:.73rem;color:#64748b;border-left:2px solid #e2e8f0;padding-left:10px;margin-top:8px}
+.hist .h{display:flex;justify-content:space-between;gap:6px;padding:2px 0}
+.hist .h s{color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px}
+main{flex:1;padding:10px;overflow:auto}
+/* grilles */
+.gridHead{display:grid;gap:2px;margin-bottom:4px}
+.gridHead div{text-align:center;font-size:.72rem;color:#64748b;padding:4px;border-radius:8px}
+.gridHead div.today{color:#fff;background:var(--fg);font-weight:600}
+.gridBody{display:grid;gap:2px}
+.col{background:#fff;border:1px solid #eef2f7;border-radius:8px;position:relative;overflow:hidden}
+.hours{font-size:.62rem;color:#94a3b8;text-align:right;padding-right:5px;line-height:2.02rem}
+.ev{position:absolute;border-radius:6px;padding:2px 5px;font-size:.68rem;color:#fff;overflow:hidden;border-left:4px solid rgba(0,0,0,.28);cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.ev .t{font-weight:600;font-size:.71rem}
+.ev.jaune{color:#422006;text-shadow:none}
+.legend{font-size:.7rem;color:#64748b;margin-top:10px;line-height:1.5}
+.mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.mgrid .dow{font-size:.68rem;color:#64748b;text-align:center;padding:2px}
+.mday{background:#fff;border:1px solid #eef2f7;border-radius:8px;min-height:74px;padding:4px;font-size:.7rem;cursor:pointer}
+.mday .n{font-size:.66rem;color:#64748b}
+.mday.today{border:2px solid var(--fg)}
+.mday.ferie .n{color:#b91c1c;font-weight:600}
+.mday.vac{background:#fffbeb}
+.mev{border-radius:4px;padding:1px 4px;color:#fff;font-size:.63rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:2px;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.mev.jaune{color:#422006;text-shadow:none}
+.plus{font-size:.62rem;color:#64748b}
+/* modales */
+#modalBk{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:40;padding:12px}
+#modalBk.on{display:flex}
+.modal{background:#fff;border-radius:16px;padding:18px;width:min(500px,100%);max-height:88vh;overflow:auto}
+.modal h2{font-size:1rem;margin-bottom:10px}
+.modal label{font-size:.7rem;color:#64748b;display:block;margin:10px 0 3px}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+.btns{display:flex;gap:8px;margin-top:16px;justify-content:flex-end;flex-wrap:wrap}
+.btns .prim{background:var(--fg);color:#fff;border:0;border-radius:10px;padding:9px 16px}
+.btns .sec{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:9px 16px}
+.btns .dang{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;border-radius:10px;padding:9px 16px}
+.info{background:#f1f5f9;border-radius:10px;padding:10px;font-size:.78rem;color:#475569;margin-top:12px;line-height:1.55}
+.secTitle{font-size:.78rem;font-weight:700;margin:18px 0 6px;padding-top:10px;border-top:1px solid #eef2f7}
+.ligne{display:flex;gap:8px;align-items:center;margin:4px 0}
+.ligne input,.ligne select{flex:1}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--fg);color:#fff;padding:10px 18px;border-radius:12px;font-size:.85rem;display:none;z-index:60;max-width:90vw}
+@media(max-width:760px){aside{display:none}#lblDate{min-width:120px}}
+</style>
+</head>
+<body>
+
+<div id="pin">
+  <h1>📅 Agenda TJT</h1>
+  <div class="users" id="pinUsers"></div>
+  <div id="dots"></div>
+  <div id="pad"></div>
+  <div id="pinErr"></div>
+</div>
+
+<header id="hdr" style="display:none">
+  <span class="logo">📅 Agenda TJT</span>
+  <button class="navbtn" onclick="navDate(-1)">‹</button>
+  <button class="navbtn" onclick="aujourdhui()">Aujourd'hui</button>
+  <button class="navbtn" onclick="navDate(1)">›</button>
+  <span id="lblDate"></span>
+  <div>
+    <button class="vbtn on" data-v="semaine" onclick="setView('semaine')">Semaine</button><button class="vbtn" data-v="3j" onclick="setView('3j')">3 j</button><button class="vbtn" data-v="jour" onclick="setView('jour')">Jour</button><button class="vbtn" data-v="mois" onclick="setView('mois')">Mois</button>
+  </div>
+  <span class="spacer"></span>
+  <input id="search" placeholder="🔍 Rechercher" oninput="doSearch(this.value)" style="padding:6px 10px;font-size:.8rem;width:170px">
+  <button class="icoBtn" title="Dictée vocale" onclick="openModal('voice')">🎤</button>
+  <button class="icoBtn" title="Pense-bêtes" onclick="openModal('tasks')">✅<span id="tBadge" class="badge"></span></button>
+  <button class="icoBtn prim" onclick="openModal('event')">＋</button>
+  <button class="icoBtn" title="Réglages" onclick="openModal('reglages')">⚙️</button>
+</header>
+<div id="bandeau" style="display:none"></div>
+
+<div id="layout" style="display:none">
+  <aside>
+    <h3>Agendas</h3>
+    <div id="agList"></div>
+    <h3>✅ Pense-bêtes</h3>
+    <div id="tasksSide"></div>
+    <div class="hist" id="histSide"></div>
+    <h3>Historique tâches</h3>
+    <div style="font-size:.68rem;color:#94a3b8">Les tâches cochées passent ici, horodatées, sous les tâches à faire.</div>
+  </aside>
+  <main id="view"></main>
+</div>
+
+<div id="modalBk" onclick="if(event.target===this)closeModal()"><div class="modal" id="modal"></div></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ================= Agenda TJT v1.0 — HTML autonome =================
+   Aucune donnée personnelle dans le code : tout vit dans la base locale
+   (localStorage) exportable/importable depuis ⚙️ Réglages. */
+
+const VERSION='1.0.0';
+const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
+const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const DB_KEY='agendaTJT';
+
+function hash4(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h.toString(16)}
+const uid=p=>p+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36);
+
+/* ================= Base ================= */
+let DB=null,me=null,view='semaine',cur=new Date(),pinUser=0,code='',openKind=null,searchTimer=null;
+
+function seedDB(){
+  return {version:VERSION,
+    users:[
+      {id:'u1',nom:'Utilisateur 1',code:hash4('0000')},
+      {id:'u2',nom:'Utilisateur 2',code:hash4('0000')},
+      {id:'u3',nom:'Utilisateur 3',code:hash4('0000')}],
+    agendas:[
+      {id:'ag1',nom:'Agenda 1',couleur:'#3b82f6',proprio:'u2'},
+      {id:'ag2',nom:'Agenda 2',couleur:'#ec4899',proprio:'u1'},
+      {id:'ag3',nom:'Agenda 3',couleur:'#22c55e',proprio:'u3'},
+      {id:'immo',nom:'RDV immo',couleur:'#6b7280',proprio:''},
+      {id:'famille',nom:'Famille',couleur:'#eab308',proprio:''}],
+    events:[],tasks:[],log:[],notified:{},affichage:{},rappelDef:30,vacances:[]};
+}
+function loadDB(){try{DB=JSON.parse(localStorage.getItem(DB_KEY))}catch(e){DB=null}
+  if(!DB||!DB.users)DB=seedDB();else DB.version=VERSION;saveDB()}
+function saveDB(){try{localStorage.setItem(DB_KEY,JSON.stringify(DB))}catch(e){}}
+
+/* ================= Utilitaires dates ================= */
+function iso(d){const p=n=>(n<10?'0':'')+n;return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+function dariISO(s){const p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function fmtLong(d){return JOURS_FR[(d.getDay()+6)%7].charAt(0).toUpperCase()+JOURS_FR[(d.getDay()+6)%7].slice(1)+' '+d.getDate()+' '+MOIS_FR[d.getMonth()]+' '+d.getFullYear()}
+function fmtCourt(d){return JOURS_FR[(d.getDay()+6)%7].charAt(0).toUpperCase()+JOURS_FR[(d.getDay()+6)%7].slice(1)+' '+d.getDate()}
+function lundi(d){const x=new Date(d);const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return x}
+function addDays(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x}
+function daysBetween(a,b){const A=(typeof a==='string')?a:iso(a);const B=(typeof b==='string')?b:iso(b);return Math.round((dariISO(B)-dariISO(A))/86400000)}
+function mn2hm(m){const p=n=>(n<10?'0':'')+n;return p(Math.floor(m/60))+':'+p(m%60)}
+function hm2mn(h){const p=h.split(':');return (+p[0])*60+(+p[1]||0)}
+
+/* Jours fériés France (fixes + calcul du lundi de Pâques) */
+function paques(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),gg=Math.floor((b-f+1)/3),h=(19*a+b-d-gg+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mois=Math.floor((h+l-7*m+114)/31),jour=((h+l-7*m+114)%31)+1;return new Date(y,mois-1,jour)}
+function feries(y){const p=paques(y);const L={};const add=(d,n)=>{L[iso(addDays(d,n))]=1};
+  add(new Date(y,0,1),0);add(new Date(y,4,1),0);add(new Date(y,4,8),0);add(new Date(y,6,14),0);add(new Date(y,7,15),0);add(new Date(y,10,1),0);add(new Date(y,10,11),0);add(new Date(y,11,25),0);
+  add(p,1);add(p,39);add(p,50);return L}
+const ferieCache={};
+function estFerie(d){const y=d.getFullYear();if(!ferieCache[y])ferieCache[y]=feries(y);return !!ferieCache[y][iso(d)]}
+function estVacances(d){return (DB.vacances||[]).some(v=>iso(d)>=v.de&&iso(d)<=v.fin)}
+
+/* ================= Récurrences =================
+   rec: {type:'none'} | {type:'daily',interval} | {type:'weekly',interval,wd}
+        | {type:'monthly-date'} | {type:'monthly-ord',ord:1..4|-1,wd:0..6} | {type:'yearly'} */
+function ordDuJour(d){return Math.ceil(d.getDate()/7)}
+function recMatch(ev,d){
+  const r=ev.rec||{type:'none'};
+  if(r.type==='none')return iso(d)===ev.date;
+  if(iso(d)<ev.date)return false;
+  if(r.type==='daily')return daysBetween(ev.date,iso(d))%Math.max(1,r.interval||1)===0;
+  if(r.type==='weekly'){if((d.getDay()+6)%7!==r.wd)return false;const w=Math.floor(daysBetween(ev.date,iso(d))/7);return w%(Math.max(1,r.interval||1))===0}
+  if(r.type==='monthly-date')return d.getDate()===dariISO(ev.date).getDate();
+  if(r.type==='monthly-ord'){if((d.getDay()+6)%7!==r.wd)return false;const o=d.getMonth()===1&&d.getDate()>28?(d.getDate()>28?5:4):ordDuJour(d);return (r.ord>0?o===r.ord:o===Math.floor((new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-((d.getDay()+6)%7))/7+1))}
+  if(r.type==='yearly'){const s=dariISO(ev.date);return d.getDate()===s.getDate()&&d.getMonth()===s.getMonth()}
+  return false}
+function recLabel(r){if(!r||r.type==='none')return '';
+  if(r.type==='daily')return 'Tous les '+(r.interval>1?r.interval+' jours':'les jours');
+  if(r.type==='weekly')return 'Chaque '+JOURS_FR[r.wd]+(r.interval>2?' (1 semaine sur '+r.interval+')':r.interval===2?' (1 semaine sur 2)':'');
+  if(r.type==='monthly-date')return 'Chaque mois (le '+dariISO('2024-01-01').getDate()+')'?'':'';
+  if(r.type==='monthly-date')return '';
+  if(r.type==='monthly-ord'){const o=r.ord===-1?'dernier':(['1er','2e','3e','4e'])[r.ord-1];return 'Chaque mois, le '+o+' '+JOURS_FR[r.wd]};
+  if(r.type==='yearly')return 'Chaque année';return ''}
+
+/* ================= Occurrences d'un événement dans une plage ================= */
+function occurr(ev,debut,fin){const out=[];if(!recMatch(ev,debut))return out;if(!(ev.priv&&!moiJeVois(ev)))out.push(debut);
+  const r=ev.rec||{type:'none'};
+  if(r.type==='none')return out;
+  let d=addDays(debut,1);
+  while(iso(d)<=iso(fin)){if(recMatch(ev,d))out.push(d);d=addDays(d,1)}
+  return out}
+
+function moiJeVois(ev){return !ev.priv||ev.agenda===monAgenda()}
+function monAgenda(){const a=DB.agendas.find(a=>a.proprio===me);return a?a.id:null}
+function agOn(a){return (DB.affichage[a]!==false)}
+function couleur(a){return a.couleur}
+
+/* ================= Historique ================= */
+function logAdd(action,detail){DB.log.unshift({quand:new Date().toISOString(),qui:me?userNom():'—',action,detail});DB.log=DB.log.slice(0,200)}
+function userNom(){const u=DB.users.find(u=>u.id===me);return u?u.nom:'—'}
+
+/* ================= PIN ================= */
+function renderPin(){
+  document.getElementById('pinUsers').innerHTML=DB.users.map((u,i)=>'<button class="uChip'+(i===pinUser?' sel':'')+'" onclick="pinUser='+i+';code=\'\';document.getElementById(\'dots\').textContent=\'\';renderPin()">'+esc(u.nom)+'</button>').join('');
+  const pad=document.getElementById('pad');pad.innerHTML='';
+  [1,2,3,4,5,6,7,8,9,'',0,'⌫'].forEach(k=>{if(k===''){pad.appendChild(document.createElement('span'));return}
+    const b=document.createElement('button');b.textContent=k;
+    b.onclick=()=>{const err=document.getElementById('pinErr');err.textContent='';
+      if(k==='⌫'){code=code.slice(0,-1)}else if(code.length<4){code+=k}
+      document.getElementById('dots').textContent='●'.repeat(code.length);
+      if(code.length===4){const u=DB.users[pinUser];
+        if(hash4(code)===u.code){setTimeout(debloque,220)}else{err.textContent='Code incorrect';code='';document.getElementById('dots').textContent=''}}};
+    pad.appendChild(b)})}
+function debloque(){me=DB.users[pinUser].id;document.getElementById('pin').style.display='none';
+  ['hdr','bandeau','layout'].forEach(i=>document.getElementById(i).style.display='flex');
+  document.getElementById('bandeau').style.display='block';
+  scanRappels();render();toast('Bonjour '+userNom()+' — agenda à jour')}
+
+/* ================= Rendu principal ================= */
+function render(){
+  const ags=DB.agendas.map(a=>'<div class="agLine'+(agOn(a.id)?'':' off')+'" onclick="DB.affichage[\''+a.id+'\']=!DB.affichage[\''+a.id+'\']||false;if(DB.affichage[\''+a.id+'\']===undefined)DB.affichage[\''+a.id+'\']=false;saveDB();render()"><span class="dot" style="background:'+a.couleur+'"></span>'+esc(a.nom)+'</div>').join('');
+  document.getElementById('agList').innerHTML=ags;
+  const tk=tasksHtml();
+  document.getElementById('tasksSide').innerHTML=tk.tasks;
+  document.getElementById('histSide').innerHTML=tk.hist;
+  document.getElementById('tBadge').textContent=DB.tasks.length||'';
+  const auj=new Date();const nf=estFerie(auj)?' · jour férié':'';
+  document.getElementById('bandeau').innerHTML='📍 <b>Aujourd\'hui, '+fmtLong(auj)+nf+'</b> · '+nbJour(auj)+' événement(s) · '+DB.tasks.length+' pense-bête(s) à faire'+(estVacances(auj)?' · 🏖 vacances scolaires':'');
+  const v=document.getElementById('view');
+  if(view==='mois'){v.innerHTML=renderMois()}else{v.innerHTML=renderGrid(view==='jour'?1:(view==='3j'?3:7))}
+  majLabel()}
+function majLabel(){const d=cur;document.getElementById('lblDate').textContent=view==='mois'?MOIS_FR[d.getMonth()].charAt(0).toUpperCase()+MOIS_FR[d.getMonth()].slice(1)+' '+d.getFullYear():fmtLong(d)}
+function nbJour(d){return DB.events.filter(ev=>moiJeVois(ev)&&occurr(ev,d,d).length).length}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
+
+function eventsDu(d){return DB.events.filter(ev=>moiJeVois(ev)&&agOn(ev.agenda)&&recMatch(ev,d))}
+function renderGrid(n){
+  const H0=6,H1=23,PXH=36;let hoursHtml='';for(let h=H0;h<=H1;h++)hoursHtml+=h+'h<br>';
+  const days=[];if(view==='jour'){days.push(new Date(cur))}else if(view==='3j'){for(let i=0;i<3;i++)days.push(addDays(cur,i))}else{const m=lundi(cur);for(let i=0;i<7;i++)days.push(addDays(m,i))}
+  const head='<div class="gridHead" style="grid-template-columns:44px repeat('+n+',1fr)"><div></div>'+days.map(d=>'<div class="'+(iso(d)===iso(new Date())?'today':'')+'">'+fmtCourt(d)+(estFerie(d)?' 🎉':'')+'</div>').join('')+'</div>';
+  const cols=days.map(d=>{
+    let slots='';
+    for(let h=H0;h<=H1;h++)slots+='<div style="height:'+PXH+'px;border-top:1px solid #f4f7fa"></div>';
+    const evs=eventsDu(d).map(ev=>({ev,start:hm2mn(ev.debut),len:ev.duree})).sort((a,b)=>a.start-b.start);
+    // couloirs simples
+    const lanes=[];evs.forEach(x=>{let li=0;while(lanes[li]&&lanes[li]>x.start)li++;lanes[li]=x.start+x.len;x.lane=li;x.nlanes=0});
+    const maxLane=Math.max(1,lanes.length);evs.forEach(x=>x.nlanes=maxLane);
+    const blocks=evs.map(x=>{const a=DB.agendas.find(a=>a.id===x.ev.agenda)||DB.agendas[0];
+      return '<div class="ev'+(a.id==='famille'?' jaune':'')+'" style="top:'+(x.start/60-H0)*PXH+'px;height:'+(x.len/60*PXH-3)+'px;left:'+(3+x.lane*100/maxLane)+'%;width:'+(94/maxLane)+'%;background:'+a.couleur+'" title="'+esc(x.ev.titre)+' · '+recLabel(x.ev.rec)+'" onclick="openModal(\'event\',\''+x.ev.id+'\',\''+iso(d)+'\')"><div class="t">'+(x.ev.priv?'🔒 ':'')+(x.ev.ico||'')+' '+esc(x.ev.titre)+'</div></div>'}).join('');
+    return '<div class="col" onclick="if(event.target.className===\'col\'||event.target.style.borderTop)openModal(\'event\',null,\''+iso(d)+'\')" style="min-height:'+( (H1-H0)*PXH+10)+'px">'+slots+blocks+'</div>'}).join('');
+  return head+'<div class="gridBody" style="grid-template-columns:44px repeat('+n+',1fr)"><div class="hours">'+hoursHtml+'</div>'+cols+'</div><div class="legend">Clic sur un créneau vide = nouvel événement pré-daté · clic sur un bloc = modifier · 🎉 jour férié · 🔒 privé (visible seulement de l\'agenda propriétaire)</div>'}
+
+function renderMois(){
+  const y=cur.getFullYear(),m=cur.getMonth();
+  const first=new Date(y,m,1);let start=lundi(first);const end=addDays(start,41);
+  const f=feries(y);
+  let cells='';
+  for(let i=0;i<7;i++)cells+='<div class="dow">'+JOURS_FR[i].slice(0,3)+'</div>';
+  for(let i=0;i<42;i++){const d=addDays(start,i);const hors=d.getMonth()!==m;
+    const evs=eventsDu(d).slice(0,3);const tot=eventsDu(d).length;
+    cells+='<div class="mday'+(iso(d)===iso(new Date())?' today':'')+(estFerie(d)?' ferie':'')+(estVacances(d)?' vac':'')+'" style="'+(hors?'opacity:.35':'')+'" onclick="cur=dariISO(\''+iso(d)+'\');setView(\'jour\')"><div class="n">'+d.getDate()+(estFerie(d)?' · férié':'')+'</div>'+evs.map(ev=>{const a=DB.agendas.find(a=>a.id===ev.agenda)||DB.agendas[0];return '<div class="mev'+(a.id==='famille'?' jaune':'')+'" style="background:'+a.couleur+'" title="'+esc(ev.titre)+'">'+esc((ev.ico||'')+' '+ev.titre)+'</div>'}).join('')+(tot>3?'<div class="plus">+'+(tot-3)+' autres…</div>':'')+'</div>'}
+  return '<div class="mgrid">'+cells+'</div><div class="legend">'+(DB.vacances&&DB.vacances.length?'Vacances scolaires affichées en jaune pâle (modifiable dans ⚙️ Réglages).':'Vacances scolaires : à renseigner dans ⚙️ Réglages.')+' Clic sur un jour = vue Jour.</div>'}
+
+function navDate(n){if(view==='jour')cur=addDays(cur,n);else if(view==='3j')cur=addDays(cur,n*3);else if(view==='semaine')cur=addDays(cur,n*7);else cur=new Date(cur.getFullYear(),cur.getMonth()+n,1);render()}
+function aujourdhui(){cur=new Date();render()}
+function setView(v){view=v;document.querySelectorAll('.vbtn').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(view!=='mois'&&view!=='jour'){}render()}
+
+/* ================= Tâches / pense-bêtes ================= */
+function tasksHtml(){const t=DB.tasks.map(t=>'<div class="task'+(t.fait?' done':'')+'"><input type="checkbox" '+(t.fait?'checked':'')+' onchange="doneTask(\''+t.id+'\')"><label>'+esc(t.titre)+'</label></div>').join('')||'<div style="font-size:.78rem;color:#94a3b8">Aucun pense-bête 🎉</div>';
+  const h=DB.log.filter(l=>l.action==='tache').slice(0,8).map(l=>'<div class="h"><s>'+esc(l.detail)+'</s><span>'+l.quand.slice(11,16)+'</span></div>').join('');
+  return {tasks:t,hist:h}}
+function doneTask(id){const t=DB.tasks.find(x=>x.id===id);if(!t)return;t.fait=!t.fait;
+  if(t.fait){DB.tasks=DB.tasks.filter(x=>x.id!==id);logAdd('tache','✓ '+t.titre);toast('Tâche terminée, mise à l\'historique horodaté')}
+  saveDB();render();if(openKind==='tasks')openModal('tasks')}
+
+/* ================= Modales ================= */
+function closeModal(){document.getElementById('modalBk').classList.remove('on');openKind=null}
+function openModal(kind,evId,dateCible){
+  openKind=kind;const m=document.getElementById('modal');
+  if(kind==='event'){eventModal(m,evId,dateCible)}
+  else if(kind==='tasks'){const tk=tasksHtml();
+    m.innerHTML='<h2>✅ Pense-bêtes (tâches sans date)</h2><p style="font-size:.78rem;color:#64748b">Pas de date, comme des notes. Cocher = barré + historique horodaté en dessous.</p>'
+    +'<div class="ligne" style="margin-top:8px"><input id="newTask" placeholder="Nouveau pense-bête (ou 🎤 dicter puis coller ici)"><button class="icoBtn prim" onclick="addTask()">＋</button></div>'
+    +tk.tasks+'<h3 style="font-size:.72rem;color:#64748b;margin:14px 0 4px">Historique (terminées, horodatées)</h3><div class="hist">'+(tk.hist||'—')+'</div>'
+    +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'}
+  else if(kind==='voice'){voiceModal(m)}
+  else if(kind==='reglages'){reglagesModal(m)}
+  document.getElementById('modalBk').classList.add('on')}
+function addTask(){const f=document.getElementById('newTask');const t=f.value.trim();if(!t)return;DB.tasks.push({id:uid('t'),titre:t,fait:0});saveDB();f.value='';render();openModal('tasks')}
+
+/* --- formulaire événement --- */
+function eventModal(m,evId,dateCible){
+  const ev=evId?DB.events.find(e=>e.id===evId):null;
+  const date=ev?ev.date:(dateCible||iso(new Date()));
+  const recOpts=recSelectHtml(ev);
+  m.innerHTML='<h2>'+(ev?'✎ Modifier l\'événement':'＋ Nouvel événement')+'</h2>'
+  +'<label>Titre</label><input type="text" id="fTitre" value="'+(ev?esc(ev.titre):'')+'" placeholder="Dentiste…">'
+  +'<div class="row"><div><label>Date</label><input type="date" id="fDate" value="'+date+'"></div><div><label>Heure de début</label><input type="time" id="fHeure" value="'+(ev?ev.debut:'14:00')+'"></div><div><label>Durée (h)</label><input type="number" id="fDuree" min="0.25" step="0.25" value="'+((ev?ev.duree:60)/60)+'"></div></div>'
+  +'<label>Agenda</label><select id="fAg">'+DB.agendas.map(a=>'<option value="'+a.id+'"'+((ev&&ev.agenda===a.id)||(!ev&&a.id===monAgenda())?' selected':'')+'>'+esc(a.nom)+'</option>').join('')+'</select>'
+  +'<label>Récurrence</label><select id="fRep" onchange="repChange()">'+recOpts+'</select>'
+  +'<div id="repExtra"></div>'
+  +'<div class="row"><div><label>Icône (ex. Famille)</label><select id="fIco">'+['','🏖','✈️','🎄','🎂','🍽','🏫','⚕️','🏃','🎓','🚗'].map(i=>'<option value="'+i+'"'+(ev&&ev.ico===i?' selected':'')+'>'+(i||'Aucune')+'</option>').join('')+'</select></div>'
+  +'<div><label>Visibilité</label><select id="fVis"><option value="0"'+(ev&&!ev.priv?' selected':'')+'>Tous (défaut)</option><option value="1"'+(ev&&ev.priv?' selected':'')+'>🔒 Privé — seulement mon agenda</option></select></div></div>'
+  +'<label>Rappel (notification dans l\'appli)</label><select id="fRap"><option value="0">Aucun</option><option value="10">10 min avant</option><option value="30"'+((ev?ev.rappel:DB.rappelDef)===30?' selected':'')+'>30 min avant</option><option value="60">1 h avant</option><option value="1440">1 jour avant</option></select>'
+  +'<label>Lieu</label><input type="text" id="fLieu" value="'+(ev?esc(ev.lieu||''):'')+'">'
+  +'<label>Notes</label><textarea id="fNotes" rows="2">'+(ev?esc(ev.notes||''):'')+'</textarea>'
+  +'<div class="info">🎤 Dictée possible : « Dentiste pour Utilisateur 2, mardi 14h, répéter chaque 6 mois » — l\'appli remplit le formulaire, vous confirmez.</div>'
+  +'<div class="btns">'+(ev?'<button class="dang" onclick="supprEvent(\''+ev.id+'\')">Supprimer</button>':'')+'<button class="sec" onclick="closeModal()">Annuler</button><button class="prim" onclick="saveEvent('+(ev?'\''+ev.id+'\'':'null')+')">'+(ev?'Enregistrer':'Ajouter')+'</button></div>';
+  repChange()}
+function recSelectHtml(ev){const r=ev?(ev.rec||{type:'none'}):{type:'none'};
+  return [['none','Aucune'],['daily','Quotidienne'],['weekly1','Chaque semaine (même jour)'],['weekly2','1 semaine sur 2'],['monthly-date','Chaque mois (même jour du mois)'],['monthly-ord','Chaque mois (le 1er mardi, etc.)'],['yearly','Chaque année']]
+    .map(o=>{let sel='';if(o[0]==='none'&&r.type==='none')sel=' selected';if(o[0]==='daily'&&r.type==='daily')sel=' selected';if(o[0]==='weekly1'&&r.type==='weekly'&&r.interval===1)sel=' selected';if(o[0]==='weekly2'&&r.type==='weekly'&&r.interval===2)sel=' selected';if(o[0]==='monthly-date'&&r.type==='monthly-date')sel=' selected';if(o[0]==='monthly-ord'&&r.type==='monthly-ord')sel=' selected';if(o[0]==='yearly'&&r.type==='yearly')sel=' selected';
+      return '<option value="'+o[0]+'"'+sel+'>'+o[1]+'</option>'}).join('')}
+function repChange(){const v=document.getElementById('fRep').value;const ex=document.getElementById('repExtra');
+  if(v==='monthly-ord'){const cur=document.getElementById('fDate').value;const wd=(dariISO(cur).getDay()+6)%7;
+    ex.innerHTML='<label>Lequel ?</label><select id="fOrd"><option value="1">1er</option><option value="2">2e</option><option value="3">3e</option><option value="4">4e</option><option value="-1">dernier</option></select>'}
+  else ex.innerHTML=''}
+function saveEvent(evId){
+  const titre=document.getElementById('fTitre').value.trim();if(!titre){toast('Donnez un titre à l\'événement');return}
+  const date=document.getElementById('fDate').value;const debut=document.getElementById('fHeure').value||'12:00';
+  const duree=Math.max(15,Math.round((parseFloat(document.getElementById('fDuree').value)||1)*60));
+  const agenda=document.getElementById('fAg').value;const ico=document.getElementById('fIco').value;
+  const priv=document.getElementById('fVis').value==='1';const rappel=+document.getElementById('fRap').value;
+  const lieu=document.getElementById('fLieu').value.trim();const notes=document.getElementById('fNotes').value.trim();
+  const rv=document.getElementById('fRep').value;const wd=(dariISO(date).getDay()+6)%7;
+  let rec={type:'none'};
+  if(rv==='daily')rec={type:'daily',interval:1};
+  else if(rv==='weekly1')rec={type:'weekly',interval:1,wd};
+  else if(rv==='weekly2')rec={type:'weekly',interval:2,wd};
+  else if(rv==='monthly-date')rec={type:'monthly-date'};
+  else if(rv==='monthly-ord')rec={type:'monthly-ord',ord:+(document.getElementById('fOrd')||{value:1}).value,wd};
+  else if(rv==='yearly')rec={type:'yearly'};
+  if(evId){const ev=DB.events.find(e=>e.id===evId);Object.assign(ev,{titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec});logAdd('event','✎ '+titre)}
+  else{DB.events.push({id:uid('e'),titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec});logAdd('event','＋ '+titre)}
+  saveDB();closeModal();render();toast('Événement '+(evId?'modifié':'ajouté')+' ✔')}
+function supprEvent(id){const i=DB.events.findIndex(e=>e.id===id);if(i<0)return;
+  if(!confirm('Supprimer cet événement (et toutes ses occurrences) ?'))return;
+  logAdd('event','🗑 '+DB.events[i].titre);DB.events.splice(i,1);saveDB();closeModal();render();toast('Événement supprimé')}
+
+/* --- dictée vocale --- */
+function voiceModal(m){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  m.innerHTML='<h2>🎤 Dictée vocale</h2>'
+  +(SR?'<div class="btns" style="justify-content:flex-start"><button class="prim" onclick="startRec(this)">● Dicter maintenant</button></div><div id="recTxt" style="margin-top:10px;font-size:.9rem;min-height:1.4rem;color:#0f172a"></div>'
+     :'<div class="info">Votre navigateur ne gère pas la dictée intégrée : <b>sur iPhone, le bouton micro du clavier Siri dicte dans n\'importe quel champ</b> (ouvrez ＋ Événement et dictez le titre, la date…). Sur Android/PC Chrome, la dictée intégrée est disponible.</div>')
+  +'<div class="info"><b>Grammaire recommandée :</b><br>« [Pour qui] — quoi — le [jour/date] à [heure] — à [lieu] — [répéter …] »<br><br>Exemples :<br>• « Dentiste pour Utilisateur 2, mardi à 14 heures »<br>• « EDL Marsouins jeudi 15 heures au 518 Bd Bazeilles, agenda immo »<br>• « Pense-bête : commander le filtre hotte »<br><br>Prénom d\'abord (choisit l\'agenda coloré), heure en « heures », récurrence avec « chaque » / « tous les ». Les infos manquantes sont demandées ensuite : rien n\'est inséré sans confirmation.</div>'
+  +'<label>…ou coller la phrase dictée ici</label><textarea id="voiceTxt" rows="2" placeholder="Dentiste pour Utilisateur 2, mardi à 14 heures"></textarea>'
+  +'<div class="btns"><button class="sec" onclick="closeModal()">Annuler</button><button class="prim" onclick="parseVoice()">Analyser</button></div>'}
+function startRec(btn){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const r=new SR();r.lang='fr-FR';r.interimResults=false;
+  btn.textContent='● J\'écoute… (parlez puis arrêtez)';
+  r.onresult=e=>{const t=e.results[0][0].transcript;document.getElementById('recTxt').textContent='« '+t+' »';document.getElementById('voiceTxt').value=t;btn.textContent='● Dicter à nouveau'};
+  r.onerror=()=>{btn.textContent='● Dicter (réessayez)';toast('Dictée indisponible : vérifiez le micro / la connexion')};
+  r.onend=()=>{if(btn.textContent.indexOf('écoute')>=0)btn.textContent='● Dicter à nouveau'};
+  try{r.start()}catch(e){toast('Dictée déjà en cours')}}
+function norm(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function parseVoice(){
+  const raw=document.getElementById('voiceTxt').value.trim();if(!raw)return;
+  const t=norm(raw);
+  // pense-bête ?
+  if(/pense.?bete|^note\b/.test(t)){const titre=raw.replace(/^.*?(pense.?bête|Note)\s*:?\s*/i,'').trim();if(titre){DB.tasks.push({id:uid('t'),titre,fait:0});saveDB();render();closeModal();toast('Pense-bête ajouté : '+titre);return}}
+  // agenda/utilisateur (prénom OU nom d'agenda OU identifiant d'agenda cité)
+  let agenda=monAgenda();
+  const u=DB.users.find(u=>norm(u.nom).split(' ')[0].length>1&&t.indexOf(norm(u.nom).split(' ')[0])>=0);
+  if(u){const a=DB.agendas.find(a=>a.proprio===u.id);if(a)agenda=a.id}
+  const aCite=DB.agendas.find(a=>t.indexOf(norm(a.nom))>=0||t.indexOf(norm(a.id))>=0&&a.id!=='famille');
+  if(aCite)agenda=aCite.id;
+  // heure : « 15h », « 15 h 30 », « 15 heures »
+  let debut='14:00';const mh=t.match(/(\d{1,2})\s?h(?:eures?)?\s?(\d{2})?\b/);if(mh){debut=(mh[1].length<2?'0':'')+mh[1]+':'+(mh[2]||'00')}
+  // date
+  const auj=new Date();let date=iso(auj);
+  if(/apres.?demain/.test(t))date=iso(addDays(auj,2));
+  else if(/demain/.test(t))date=iso(addDays(auj,1));
+  else{const ji=JOURS_FR.findIndex(j=>t.indexOf(j)>=0);
+    if(ji>=0){let d=new Date(auj);while((d.getDay()+6)%7!==ji||iso(d)<=iso(auj))d=addDays(d,1);date=iso(d)}
+    const md=t.match(/(\d{1,2})\s*(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)/);
+    if(md){const mo=['janvier','fevrier','mars','avril','mai','juin','juillet','aout','septembre','octobre','novembre','decembre'].indexOf(md[2]);date=auj.getFullYear()+'-'+((mo+1<10?'0':'')+(mo+1))+'-'+((+md[1]<10?'0':'')+md[1])}}
+  // récurrence
+  let rec={type:'none'};const wd=(dariISO(date).getDay()+6)%7;
+  if(/chaque annee|tous les ans|chaque ans/.test(t))rec={type:'yearly'};
+  else if(/semaine sur 2|1 semaine sur 2/.test(t))rec={type:'weekly',interval:2,wd};
+  else if(/chaque semaine|toutes les semaines/.test(t))rec={type:'weekly',interval:1,wd};
+  else if(/chaque mois|tous les mois/.test(t))rec={type:'monthly-date'};
+  const mo=t.match(/(premier|1er|deuxieme|2e|troisieme|3e|quatrieme|4e|dernier)\s+(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)/);
+  if(mo){const o={premier:1,'1er':1,deuxieme:2,'2e':2,troisieme:3,'3e':3,quatrieme:4,'4e':4,dernier:-1}[mo[1]];const w=JOURS_FR.indexOf(mo[2]);rec={type:'monthly-ord',ord:o,wd:w}}
+  // lieu : « à/au/chez X » après l'heure
+  let lieu='';const ml=raw.match(/(?:heures?|\d{1,2}\s?h\s?\d{0,2})\s+(?:à|au|chez|chez)\s+([^,;]+)/i);if(ml)lieu=ml[1].trim();
+  // titre : retirer les morceaux reconnus
+  let titre=raw;
+  if(mh)titre=titre.replace(new RegExp(mh[0].replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),'');
+  titre=titre.replace(/heures?/gi,'')
+    .replace(/(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|aujourd'?hui|après-?demain|demain)/gi,'')
+    .replace(/\d{1,2}\s+(janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)/gi,'')
+    .replace(/\d{1,2}\s?h\s?\d{0,2}/gi,'')
+    .replace(/(pour|agenda)\s+[^,;]+/gi,'')
+    .replace(/(répète[rz]?|chaque|tous les|semaine sur \d|1er|premier|deuxième|2e|troisième|3e|quatrième|4e|dernier)\b[^,;]*/gi,'')
+    .replace(new RegExp('(?:à|au|chez)\\s+'+(lieu?lieu.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'):'§§§')+'([^,;]*)','i'),'')
+    .replace(/agenda\s+\S+/gi,'')
+    .replace(/[|,;]+/g,' ').replace(/\s{2,}/g,' ').replace(/^[\s,;:.\-]+|[\s,;:.\-]+$/g,'');
+  if(!titre)titre=raw;
+  closeModal();openModal('event');eventModal(document.getElementById('modal'),null,date);
+  document.getElementById('fTitre').value=titre;document.getElementById('fDate').value=date;document.getElementById('fHeure').value=debut;
+  document.getElementById('fAg').value=agenda;if(lieu)document.getElementById('fLieu').value=lieu;
+  const sel=document.getElementById('fRep');
+  if(rec.type==='yearly')sel.value='yearly';else if(rec.type==='weekly')sel.value=rec.interval===2?'weekly2':'weekly1';else if(rec.type==='monthly-date')sel.value='monthly-date';else if(rec.type==='monthly-ord'){sel.value='monthly-ord';repChange();if(document.getElementById('fOrd'))document.getElementById('fOrd').value=String(rec.ord)}
+  toast('Formulaire pré-rempli par la dictée — vérifiez puis confirmez')}
+
+/* --- réglages --- */
+function reglagesModal(m){
+  const uLines=DB.users.map((u,i)=>'<div class="ligne"><span class="dot" style="background:'+(DB.agendas.find(a=>a.proprio===u.id)||{couleur:'#94a3b8'}).couleur+'"></span><input value="'+esc(u.nom)+'" onchange="DB.users['+i+'].nom=this.value;saveDB();renderPin()"><input type="password" maxlength="4" inputmode="numeric" placeholder="code 4 ch." style="width:90px" onchange="DB.users['+i+'].code=hash4(this.value);saveDB()"><button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff" onclick="toast(\'Code enregistré pour '+esc(u.nom)+'\')">OK</button></div>').join('');
+  const agLines=DB.agendas.map((a,i)=>'<div class="ligne"><input type="color" value="'+a.couleur+'" style="width:44px;padding:2px" onchange="DB.agendas['+i+'].couleur=this.value;saveDB();render()"><input value="'+esc(a.nom)+'" onchange="DB.agendas['+i+'].nom=this.value;saveDB();render()">'+(a.proprio?'':'<button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff" onclick="if(confirm(\'Supprimer cet agenda ?\')){DB.agendas.splice('+i+',1);saveDB();render();openModal(\'reglages\')}">🗑</button>')+'</div>').join('');
+  const vac=(DB.vacances||[]).map((v,i)=>'<div class="ligne"><input type="date" value="'+v.de+'" onchange="DB.vacances['+i+'].de=this.value;saveDB()"><input type="date" value="'+v.fin+'" onchange="DB.vacances['+i+'].fin=this.value;saveDB()"><input value="'+esc(v.nom||'')+'" placeholder="Zone ?" onchange="DB.vacances['+i+'].nom=this.value;saveDB()"></div>').join('');
+  m.innerHTML='<h2>⚙️ Réglages</h2>'
+  +'<div class="secTitle">👥 Utilisateurs & codes (4 chiffres)</div>'+uLines
+  +'<div class="secTitle">🎨 Agendas (ajouter, renommer, couleur)</div>'+agLines
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.agendas.push({id:uid(\'ag\'),nom:\'Nouvel agenda\',couleur:\'#0ea5e9\',proprio:\'\'});saveDB();render();openModal(\'reglages\')">＋ Ajouter un agenda</button></div>'
+  +'<div class="secTitle">🏖 Vacances scolaires (affichées en jaune pâle)</div>'+(vac||'<div style="font-size:.75rem;color:#94a3b8">Aucune période. Ajoutez les dates officielles de votre zone.</div>')
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.vacances=DB.vacances||[];DB.vacances.push({de:iso(new Date()),fin:iso(new Date()),nom:\'\'});saveDB();render();openModal(\'reglages\')">＋ Période</button></div>'
+  +'<div class="secTitle">📤📥 Import / export .ics</div><div class="info">Échangez avec l\'extérieur (Google Agenda, calendrier du téléphone, médecin…) : les récurrences sont conservées.</div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="icsExportUi()">📤 Exporter un .ics</button><button class="sec" onclick="document.getElementById(\'icsFile\').click()">📥 Importer .ics / zip</button></div>'
+  +'<input type="file" id="icsFile" accept=".ics,.zip,text/calendar,application/zip" multiple style="display:none" onchange="icsImport(this);this.value=\&#39;\&#39;">'
+  +'<div class="secTitle">💾 Base de données (sauvegarde / transfert / synchro)</div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="exportJson()">💾 Exporter la base</button><button class="sec" onclick="document.getElementById(\'jsonFile\').click()">📂 Importer la base</button></div>'
+  +'<input type="file" id="jsonFile" accept=".json" style="display:none" onchange="importJson(this)">'
+  +'<div class="info">☁️ <b>Synchro kDrive</b> : la synchronisation automatique entre les 3 appareils sera branchée avec votre Client ID Infomaniak lors de la mise au point (étape 5 du mode d\'emploi). En attendant : exporter/importer la base par fichier, ou « Partager » le fichier exporté vers l\'app kDrive.</div>'
+  +'<div class="secTitle">🎓 Divers</div><div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="demoData()">🎬 Charger la base de démonstration</button></div>'
+  +'<div class="info">Historique des modifications (200 dernières, horodatées) :<br>'+(DB.log.slice(0,12).map(l=>'<span style="color:#94a3b8">'+l.quand.replace('T',' ').slice(0,16)+'</span> — '+esc(l.qui)+' : '+esc(l.detail)).join('<br>')||'—')+'</div>'
+  +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'}
+
+function icsExportUi(){
+  const ags=DB.agendas.map(a=>'<option value="'+a.id+'">'+esc(a.nom)+'</option>').join('');
+  openModal('icsExp');
+  document.getElementById('modal').innerHTML='<h2>📤 Export .ics</h2>'
+  +'<label>Agenda</label><select id="xAg"><option value="">Tous</option>'+ags+'</select>'
+  +'<label>Période</label><select id="xPer"><option value="180">6 prochains mois</option><option value="365">12 prochains mois</option><option value="0">Tout (toutes dates)</option></select>'
+  +'<div class="info">Le fichier .ics se télécharge : joignez-le à un mail ou partagez-le (app kDrive, WhatsApp…). Il s\'ouvre dans Google Agenda, Outlook, le calendrier iPhone/Android.</div>'
+  +'<div class="btns"><button class="sec" onclick="openModal(\'reglages\')">Retour</button><button class="prim" onclick="icsExport()">Exporter</button></div>'}
+
+/* ================= ICS ================= */
+function icsPli(lines){return 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//AgendaTJT//FR\r\nCALSCALE:GREGORIAN\r\n'+lines+'END:VCALENDAR'}
+function icsDT(date,hm){const d=date.replace(/-/g,'');return d+'T'+hm.replace(':','')+'00'}
+function icsExport(){
+  const ag=document.getElementById('xAg').value;const per=+document.getElementById('xPer').value;
+  const de=per?iso(new Date()):'0000-01-01';const fin=per?iso(addDays(new Date(),per)):'9999-12-31';
+  let out='';const agn=DB.agendas.find(a=>a.id===ag);
+  DB.events.filter(ev=>(!ag||ev.agenda===ag)&&moiJeVois(ev)).forEach(ev=>{
+    if(ev.date>fin)return;
+    const end=mn2hm(hm2mn(ev.debut)+ev.duree);
+    out+='BEGIN:VEVENT\r\nUID:'+ev.id+'@agendaTJT\r\nSUMMARY:'+icsEsc((agn&&!ag?agn.nom+' : ':'')+ev.titre)+'\r\nDTSTART:'+icsDT(ev.date,ev.debut)+'\r\nDTEND:'+icsDT(ev.date,end)+'\r\n';
+    if(ev.lieu)out+='LOCATION:'+icsEsc(ev.lieu)+'\r\n';
+    if(ev.notes)out+='DESCRIPTION:'+icsEsc(ev.notes)+'\r\n';
+    const r=ev.rec||{type:'none'};
+    if(r.type==='daily')out+='RRULE:FREQ=DAILY;INTERVAL='+(r.interval||1)+'\r\n';
+    else if(r.type==='weekly')out+='RRULE:FREQ=WEEKLY;INTERVAL='+(r.interval||1)+';BYDAY='+['MO','TU','WE','TH','FR','SA','SU'][r.wd]+'\r\n';
+    else if(r.type==='monthly-date')out+='RRULE:FREQ=MONTHLY;BYMONTHDAY='+dariISO(ev.date).getDate()+'\r\n';
+    else if(r.type==='monthly-ord')out+='RRULE:FREQ=MONTHLY;BYDAY='+(r.ord>0?r.ord:'-1')+['MO','TU','WE','TH','FR','SA','SU'][r.wd]+'\r\n';
+    else if(r.type==='yearly')out+='RRULE:FREQ=YEARLY\r\n';
+    out+='END:VEVENT\r\n'});
+  const blob=new Blob([icsPli(out)],{type:'text/calendar'});
+  dl(blob,'agenda-tjt'+(agn?'-'+norm(agn.nom).replace(/\s/g,'-'):'')+'.ics');
+  toast('Export .ics : '+(out.match(/BEGIN:VEVENT/g)||[]).length+' événement(s)')}
+function icsEsc(s){return String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')}
+function dl(blob,nom){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nom;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+
+function icsImport(input){
+  const files=[...input.files];if(!files.length)return;
+  return Promise.all(files.map(f=>{
+    if(/\.zip$/i.test(f.name))return f.arrayBuffer().then(bf=>zipExtraireIcs(bf).then(entries=>entries.map(e=>{const x=icsExtract(e.texte);return {nom:(x.calName||e.nom.replace(/\.ics$/i,'')),events:x.events}})));
+    return f.text().then(txt=>{const x=icsExtract(txt);return [{nom:(x.calName||f.name.replace(/\.ics$/i,'')),events:x.events}]});
+  })).then(lots=>{
+    const groupes=[].concat(...lots).filter(g=>g.events.length);
+    if(!groupes.length){toast('Aucun événement trouvé dans ce(s) fichier(s)');return}
+    openModal('icsImp');
+    document.getElementById('modal').innerHTML='<h2>📥 Import .ics</h2>'
+    +'<p style="font-size:.78rem;color:#64748b">'+groupes.length+' agenda(s) détecté(s). Pour chacun, choisissez l\'agenda de destination :</p>'
+    +groupes.map((g,i)=>{
+      const opts=DB.agendas.map(a=>'<option value="'+a.id+'">'+esc(a.nom)+'</option>').join('');
+      return '<div class="secTitle" style="border:0;margin:10px 0 4px">'+esc(g.nom)+' — '+g.events.length+' événement(s)</div>'
+        +'<div class="ligne"><select id="impAg'+i+'"><option value="__new__">＋ Créer un agenda « '+esc(g.nom)+' »</option>'+opts+'</select></div>'}).join('')
+    +'<div class="info">Les doublons (même UID) déjà importés sont ignorés : on peut relancer l\'import sans créer de double.</div>'
+    +'<div class="btns"><button class="sec" onclick="openModal(\'reglages\')">Retour</button><button class="prim" onclick="icsImportGo('+JSON.stringify(groupes.map(g=>g.nom)).replace(/"/g,'&quot;')+')">Importer</button></div>';
+    window.__icsGroupes=groupes;
+  }).catch(e=>{toast('Fichier illisible : '+(e.message||e))})}
+
+const PALETTE=['#0ea5e9','#f97316','#14b8a6','#a855f7','#ef4444','#6366f1','#84cc16','#f43f5e'];
+function icsImportGo(noms){
+  const groupes=window.__icsGroupes||[];let total=0,ignores=0,cree=0;
+  const existants=new Set(DB.events.map(e=>e.uid).filter(Boolean));
+  groupes.forEach((g,i)=>{
+    const sel=document.getElementById('impAg'+i);let agId=sel?sel.value:'__new__';
+    if(agId==='__new__'){const couleur=PALETTE[DB.agendas.length%PALETTE.length];DB.agendas.push({id:uid('ag'),nom:g.nom.slice(0,30),couleur,proprio:''});agId=DB.agendas[DB.agendas.length-1].id;cree++}
+    g.events.forEach(e=>{e.agenda=agId;
+      if(e.uid&&existants.has(e.uid)){ignores++;return}
+      if(e.uid)existants.add(e.uid);
+      DB.events.push(e);total++})});
+  logAdd('event','📥 import ics : '+total+' événement(s)'+(cree?' + '+cree+' agenda(s)':''));
+  saveDB();render();closeModal();toast('Import ✔ : '+total+' événement(s) ajouté(s)'+(ignores?', '+ignores+' doublon(s) ignoré(s)':'')+(cree?' — '+cree+' agenda(s) créé(s)':''))}
+
+async function zipExtraireIcs(buf){
+  const u8=new Uint8Array(buf);const dv=new DataView(buf);
+  let i=u8.length-22;
+  while(i>=0&&!(u8[i]===0x50&&u8[i+1]===0x4b&&u8[i+2]===0x05&&u8[i+3]===0x06))i--;
+  if(i<0)throw new Error('ce n\'est pas une archive zip');
+  const n=dv.getUint16(i+10,true);let off=dv.getUint32(i+16,true);
+  const out=[];
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(off,true)!==0x02014b50)break;
+    const method=dv.getUint16(off+10,true);const csize=dv.getUint32(off+20,true);
+    const nlen=dv.getUint16(off+28,true);const elen=dv.getUint16(off+30,true);const clen=dv.getUint16(off+32,true);
+    const lho=dv.getUint32(off+42,true);
+    const name=new TextDecoder().decode(u8.slice(off+46,off+46+nlen));
+    if(/\.ics$/i.test(name)&&dv.getUint32(lho,true)===0x04034b50){
+      const lnlen=dv.getUint16(lho+26,true);const lelen=dv.getUint16(lho+28,true);
+      const data=u8.slice(lho+30+lnlen+lelen,lho+30+lnlen+lelen+csize);
+      let txt;
+      if(method===0)txt=new TextDecoder().decode(data);
+      else if(method===8&&typeof DecompressionStream!=='undefined'){const ds=new DecompressionStream('deflate-raw');const stream=new Blob([data]).stream().pipeThrough(ds);txt=await new Response(stream).text()}
+      else throw new Error('zip compressé non supporté par ce navigateur — dézippez le fichier puis importez les .ics');
+      out.push({nom:name,texte:txt})}
+    off+=46+nlen+elen+clen}
+  if(!out.length)throw new Error('aucun .ics dans ce zip');
+  return out}
+
+function icsExtract(txt){
+  const lignes=txt.replace(/\r\n[ \t]/g,'').split(/\r?\n/);
+  const events=[];let cur=null;let calName='';
+  for(const L of lignes){
+    const ci=L.indexOf(':');if(ci<0)continue;
+    const prop=L.slice(0,ci).split(';')[0].toUpperCase();const val=L.slice(ci+1);
+    if(L==='BEGIN:VEVENT'){cur={rec:{type:'none'}};continue}
+    if(!cur){if(prop==='X-WR-CALNAME'&&!calName)calName=val.trim();continue}
+    if(L==='END:VEVENT'&&cur){const e=buildEventFromIcs(cur);if(e)events.push(e);cur=null;continue}
+    if(prop==='UID')cur.uid=val;
+    else if(prop==='SUMMARY')cur.SUMMARY=val.replace(/\\,/g,',').replace(/\\n/g,' ');
+    else if(prop==='DTSTART')cur.DTSTART=val;
+    else if(prop==='DTEND')cur.DTEND=val;
+    else if(prop==='LOCATION')cur.LOCATION=val.replace(/\\,/g,',');
+    else if(prop==='DESCRIPTION')cur.DESCRIPTION=val;
+    else if(prop==='RRULE')cur.RRULE=val}
+  return {calName,events}}
+
+function buildEventFromIcs(cur){
+  let date=null,hm='14:00';
+  const m=(cur.DTSTART||'').match(/(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/);
+  if(m){date=m[1]+'-'+m[2]+'-'+m[3];hm=(m[4]||'14')+':'+(m[5]||'00')}
+  if(!date)return null;
+  return {id:uid('e'),uid:cur.uid||'',titre:cur.SUMMARY||'(sans titre)',date,debut:hm,
+    duree:icsDuree(cur,hm),agenda:'',ico:'',priv:0,rappel:DB.rappelDef,
+    lieu:cur.LOCATION||'',notes:(cur.DESCRIPTION||'').replace(/\\n/g,'\n').replace(/\\,/g,',').replace(/\\;/g,';'),
+    rec:cur.RRULE?rruleParse(cur.RRULE):{type:'none'}}}
+function icsDuree(cur,hm){const md=(cur.DTEND||'').match(/T(\d{2})(\d{2})/);if(!md)return 60;
+  const diff=(hm2mn(md[1]+':'+md[2])-hm2mn(hm)+1440)%1440;return Math.max(15,Math.round(diff/15)*15)}
+function rruleParse(v){const parts={};v.split(';').forEach(p=>{const kv=p.split('=');parts[kv[0].toUpperCase()]=kv[1]});  const f=(parts.FREQ||'').toUpperCase();const WD=['MO','TU','WE','TH','FR','SA','SU'];
+  if(f==='DAILY')return {type:'daily',interval:+(parts.INTERVAL||1)};
+  if(f==='WEEKLY'){let wd=0;if(parts.BYDAY){const b=parts.BYDAY.split(',')[0];wd=WD.indexOf(b.slice(-2));if(wd<0)wd=0}return {type:'weekly',interval:+(parts.INTERVAL||1),wd}}
+  if(f==='MONTHLY'){if(parts.BYDAY){const b=parts.BYDAY;const num=parseInt(b)||0;const wd=WD.indexOf(b.slice(-2));return {type:'monthly-ord',ord:num||1,wd:wd<0?0:wd}}
+    if(parts.BYMONTHDAY)return {type:'monthly-date'};return {type:'monthly-date'}}
+  if(f==='YEARLY')return {type:'yearly'};
+  return {type:'none'}}
+
+/* ================= JSON base ================= */
+function exportJson(){dl(new Blob([JSON.stringify(DB,null,1)],{type:'application/json'}),'agenda-tjt-base-'+iso(new Date())+'.json');toast('Base exportée — déposez-la dans kDrive (Agenda TJT / 2 - Sauvegardes) ou partagez-la')}
+function importJson(input){const f=input.files[0];if(!f)return;
+  const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);
+    if(!d.users||!d.agendas)throw 0;
+    if(!confirm('Remplacer la base actuelle par ce fichier ?'))return;
+    DB=d;saveDB();render();toast('Base importée ✔')}catch(e){toast('Fichier illisible : ce n\'est pas une base Agenda TJT')}};
+  rd.readAsText(f)}
+
+/* ================= Démo ================= */
+function demoData(){
+  if(!confirm('Charger la base de DÉMONSTRATION (fictive) ? Elle remplacera la base actuelle. Exportez la vôtre avant !'))return;
+  DB=seedDB();
+  DB.users[0].nom='Camille';DB.users[1].nom='Louise';DB.users[2].nom='Marc';
+  DB.agendas[0].nom='Camille';DB.agendas[1].nom='Louise';DB.agendas[2].nom='Marc';
+  const j=iso(new Date());const lundiD=lundi(new Date());
+  const E=(t,a,d,h,dur,rec,ico,priv,lieu)=>DB.events.push({id:uid('e'),titre:t,date:iso(addDays(lundiD,d)),debut:h,duree:dur,agenda:a,ico:ico||'',priv:priv||0,rappel:30,lieu:lieu||'',notes:'',rec:rec||{type:'none'}});
+  E('Cinéma en famille','famille',2,'19:00',120,{type:'weekly',interval:1,wd:2},'🍽',0,'');
+  E('Piscine','ag1',1,'09:00',60,{type:'weekly',interval:1,wd:1},'','',0);
+  E('Révision bac','ag2',3,'14:00',90,{type:'none'},'',0,'Bibliothèque');
+  E('Loyer à encaisser','immo',4,'10:00',30,{type:'monthly-date'},'',0,'');
+  E('Visite appartement','immo',3,'15:00',120,{type:'none'},'',0,'12 rue des Lilas');
+  E('Anniversaire Mamie','famille',6,'12:00',150,{type:'yearly'},'🎂',0,'');
+  E('Repas secrets 🤫','ag3',4,'19:30',90,{type:'none'},'',1,'');
+  DB.tasks.push({id:uid('t'),titre:'Retirer le colis à la Poste',fait:0},{id:uid('t'),titre:'Réserver le restaurant',fait:0});
+  DB.log.push({quand:new Date().toISOString(),qui:'—',action:'tache',detail:'✓ Acheter le pain (démo)'});
+  saveDB();closeModal();render();toast('Base de démonstration chargée — fictive')}
+
+/* ================= Rappels (notifications dans l'appli) ================= */
+function scanRappels(){
+  if(typeof Notification!=="undefined"&&Notification.permission==='default'){try{Notification.requestPermission()}catch(e){}}
+  const auj=iso(new Date());const maintenant=new Date();const maintenantMin=maintenant.getHours()*60+maintenant.getMinutes();
+  DB.events.forEach(ev=>{
+    if(ev.rappel&&recMatch(ev,dariISO(auj))&&moiJeVois(ev)){
+      const h=hm2mn(ev.debut)-ev.rappel;
+      if(h<=maintenantMin&&h+ev.rappel>=maintenantMin-60&&!DB.notified[ev.id+auj]){
+        DB.notified[ev.id+auj]=1;saveDB();
+        toast('🔔 Rappel : '+ev.titre+' à '+ev.debut+(ev.lieu?' — '+ev.lieu:''));
+        try{if(typeof Notification!=="undefined"&&Notification.permission==='granted')new Notification('📅 '+ev.titre,{body:ev.debut+(ev.lieu?' · '+ev.lieu:'')})}catch(e){}}}})
+}
+setInterval(scanRappels,60000);
+
+/* ================= Recherche ================= */
+function doSearch(q){clearTimeout(searchTimer);if(!q){return}
+  searchTimer=setTimeout(()=>{const t=norm(q);
+    const evs=DB.events.filter(ev=>moiJeVois(ev)&&(norm(ev.titre+' '+(ev.lieu||'')+' '+(ev.notes||'')).indexOf(t)>=0)).slice(0,10);
+    const tks=DB.tasks.filter(x=>norm(x.titre).indexOf(t)>=0).slice(0,5);
+    if(!evs.length&&!tks.length){toast('Aucun résultat pour « '+q+' »');return}
+    openModal('search');
+    document.getElementById('modal').innerHTML='<h2>🔍 Résultats « '+esc(q)+' »</h2>'
+    +evs.map(ev=>{const a=DB.agendas.find(a=>a.id===ev.agenda)||DB.agendas[0];return '<div class="ligne" style="cursor:pointer" onclick="cur=dariISO(\''+ev.date+'\');setView(\'jour\');closeModal()"><span class="dot" style="background:'+a.couleur+'"></span><span style="flex:1">'+esc(ev.titre)+'<br><span style="font-size:.72rem;color:#64748b">'+fmtCourt(dariISO(ev.date))+' '+ev.debut+' · '+esc(a.nom)+(ev.priv?' · 🔒 privé':'')+'</span></span></div>'}).join('')
+    +tks.map(x=>'<div class="ligne"><span style="flex:1">✅ '+esc(x.titre)+'</span></div>').join('')
+    +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'},350)}
+
+/* ================= Toast ================= */
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display='none'},4200)}
+
+/* ================= Démarrage ================= */
+loadDB();renderPin();
+if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+</script>
+</body>
+</html>
