@@ -1,5 +1,5 @@
 /* Service worker Agenda TJT : cache local pour un usage hors ligne (PWA) */
-const CACHE = 'agenda-tjt-v1.1.1';
+const CACHE = 'agenda-tjt-v1.1.2';
 const FICHIERS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-180.png'];
 
 self.addEventListener('install', e => {
@@ -14,7 +14,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request).then(r => {
+    fetch(e.request, { cache: 'reload' }).then(r => {
       const copie = r.clone();
       caches.open(CACHE).then(c => c.put(e.request, copie));
       return r;
