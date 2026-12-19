@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.1.7';
+const VERSION='1.2.0';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -170,11 +170,19 @@ function seedDB(){
       {id:'ag3',nom:'Agenda 3',couleur:'#ec4899',proprio:'u3'},
       {id:'immo',nom:'RDV immo',couleur:'#6b7280',proprio:''},
       {id:'famille',nom:'Famille',couleur:'#eab308',proprio:''}],
-    events:[],tasks:[],log:[],notified:{},affichage:{},rappelDef:30,vacances:[]};
+    events:[],tasks:[],log:[],notified:{},affichage:{},rappelDef:30,vacances:[],tomb:{},dbx:{dossier:'/AgendaTJT',auto:1}};
 }
 function loadDB(){try{DB=JSON.parse(localStorage.getItem(DB_KEY))}catch(e){DB=null}
-  if(!DB||!DB.users)DB=seedDB();else DB.version=VERSION;saveDB()}
-function saveDB(){try{localStorage.setItem(DB_KEY,JSON.stringify(DB))}catch(e){}}
+  if(!DB||!DB.users)DB=seedDB();else{DB.version=VERSION;if(!DB.tomb)DB.tomb={};if(!DB.dbx)DB.dbx={dossier:'/AgendaTJT',auto:1}}saveDB()}
+let prevE={},prevT={};
+function saveDB(){const now=new Date().toISOString();DB.modifieLe=now;
+  const pe={},pt={};
+  (DB.events||[]).forEach(e=>{const s=JSON.stringify(e);if(prevE[e.id]===undefined){if(!e.modifieLe)e.modifieLe=now}else if(prevE[e.id]!==s)e.modifieLe=now;pe[e.id]=s});
+  (DB.tasks||[]).forEach(t=>{const s=JSON.stringify(t);if(prevT[t.id]===undefined){if(!t.modifieLe)t.modifieLe=now}else if(prevT[t.id]!==s)t.modifieLe=now;pt[t.id]=s});
+  Object.keys(prevE).forEach(k=>{if(!(k in pe))DB.tomb[k]=now});
+  Object.keys(prevT).forEach(k=>{if(!(k in pt))DB.tomb[k]=now});
+  prevE=pe;prevT=pt;
+  try{localStorage.setItem(DB_KEY,JSON.stringify(DB))}catch(e){}}
 
 /* ================= Utilitaires dates ================= */
 function iso(d){const p=n=>(n<10?'0':'')+n;return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
@@ -477,7 +485,14 @@ function reglagesModal(m){
   +'<div class="secTitle">💾 Base de données (sauvegarde / transfert / synchro)</div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="exportJson()">💾 Exporter la base</button><button class="sec" onclick="document.getElementById(\'jsonFile\').click()">📂 Importer la base</button></div>'
   +'<input type="file" id="jsonFile" accept=".json" style="display:none" onchange="importJson(this)">'
-  +'<div class="info">☁️ <b>Synchro kDrive</b> : la synchronisation automatique entre les 3 appareils sera branchée avec votre Client ID Infomaniak lors de la mise au point (étape 5 du mode d\'emploi). En attendant : exporter/importer la base par fichier, ou « Partager » le fichier exporté vers l\'app kDrive.</div>'
+  +'<div class="secTitle">☁️ Synchro Dropbox (partage entre appareils)</div>'
+  +'<div class="info" style="font-size:.75rem">Base de l’agenda synchronisée dans votre Dropbox (application « App folder » : l’appli ne voit QUE son dossier). Chaque appareil fusionne ses modifications et récupère celles des autres, automatiquement toutes les minutes quand l’appli est ouverte.</div>'
+  +'<div class="ligne"><input id="dbxTok" type="password" placeholder="jeton Dropbox (par appareil)" value="'+esc(dbxToken())+'" style="flex:1" onchange="localStorage.setItem(\'ajtDbxToken\',this.value.trim());saveDB();toast(\'Jeton enregistré sur cet appareil\')"><input id="dbxDossier" placeholder="/AgendaTJT" value="'+esc(dbxChemin())+'" style="width:150px" onchange="DB.dbx.dossier=this.value.trim()||\'/AgendaTJT\';saveDB()"></div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxTest()">🔌 Tester</button><button class="sec" onclick="dbxSync(true,\'both\')">🔁 Synchroniser maintenant</button><button class="sec" onclick="DB.dbx.auto=DB.dbx.auto?0:1;saveDB();openModal(\'reglages\')">⏱ Auto : '+(DB.dbx.auto?'activée':'désactivée')+'</button></div>'
+  +'<div class="secTitle" style="border:0;margin:12px 0 4px">📥 Passerelle .ics Dropbox</div>'
+  +'<div class="info" style="font-size:.75rem">Déposez des fichiers .ics (exports Google, calendriers reçus) dans le dossier Dropbox « '+esc(dbxChemin())+'/Imports » puis cliquez : ils sont importés ici avec le choix de l’agenda de destination, les doublons sont ignorés.</div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxImportIcs()">📥 Importer les .ics du dossier Dropbox</button></div>'
+  +'<div class="info" style="font-size:.75rem">Fusion intelligente : l’élément le plus récent gagne (événements, pense-bêtes), les suppressions sont propagées. 💾 Exporter la base reste la sauvegarde de référence.</div>'
   +'<div class="secTitle">🎓 Divers</div><div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="demoData()">🎬 Charger la base de démonstration</button><button class="sec" onclick="nettoiePasses()">🧹 Supprimer les événements passés</button><button class="dang" onclick="resetData()">♻️ Tout effacer (événements + pense-bêtes)</button></div>'
   +'<div class="info" style="margin:6px 0;font-size:.75rem">♻️ efface TOUS les événements, pense-bêtes et l’historique ; les utilisateurs, codes PIN et agendas (noms/couleurs) sont conservés.</div>'
   +'<div class="info" style="margin:8px 0">📦 Version de l’application : <b id="appVersion"><b id="appVersion">'+VERSION+'</b><br><button class="sec" style="margin-top:6px" onclick="forceUpdate()">🔄 Forcer la mise à jour de l\'application</button> <span style="font-size:.75rem;color:#94a3b8">à utiliser si l\'appli n\'affiche pas la bonne version</span></div>'
@@ -523,14 +538,7 @@ function icsExport(){
 function icsEsc(s){return String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')}
 function dl(blob,nom){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nom;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 
-function icsImport(input){
-  const files=[...input.files];if(!files.length)return;
-  return Promise.all(files.map(f=>{
-    if(/\.zip$/i.test(f.name))return f.arrayBuffer().then(bf=>zipExtraireIcs(bf).then(entries=>entries.map(e=>{const x=icsExtract(e.texte);return {nom:(x.calName||e.nom.replace(/\.ics$/i,'')),events:x.events}})));
-    return f.text().then(txt=>{const x=icsExtract(txt);return [{nom:(x.calName||f.name.replace(/\.ics$/i,'')),events:x.events}]});
-  })).then(lots=>{
-    const groupes=[].concat(...lots).filter(g=>g.events.length);
-    if(!groupes.length){toast('Aucun événement trouvé dans ce(s) fichier(s)');return}
+function icsImportUi(groupes){
     openModal('icsImp');
     document.getElementById('modal').innerHTML='<h2>📥 Import .ics</h2>'
     +'<p style="font-size:.78rem;color:#64748b">'+groupes.length+' agenda(s) détecté(s). Pour chacun, choisissez l\'agenda de destination :</p>'
@@ -542,6 +550,17 @@ function icsImport(input){
     +'<div class="info">Les doublons (même UID) déjà importés sont ignorés : on peut relancer l\'import sans créer de double.</div>'
     +'<div class="btns"><button class="sec" onclick="openModal(\'reglages\')">Retour</button><button class="prim" onclick="icsImportGo('+JSON.stringify(groupes.map(g=>g.nom)).replace(/"/g,'&quot;')+')">Importer</button></div>';
     window.__icsGroupes=groupes;
+}
+
+function icsImport(input){
+  const files=[...input.files];if(!files.length)return;
+  return Promise.all(files.map(f=>{
+    if(/\.zip$/i.test(f.name))return f.arrayBuffer().then(bf=>zipExtraireIcs(bf).then(entries=>entries.map(e=>{const x=icsExtract(e.texte);return {nom:(x.calName||e.nom.replace(/\.ics$/i,'')),events:x.events}})));
+    return f.text().then(txt=>{const x=icsExtract(txt);return [{nom:(x.calName||f.name.replace(/\.ics$/i,'')),events:x.events}]});
+  })).then(lots=>{
+    const groupes=[].concat(...lots).filter(g=>g.events.length);
+    if(!groupes.length){toast('Aucun événement trouvé dans ce(s) fichier(s)');return}
+    icsImportUi(groupes);
   }).catch(e=>{toast('Fichier illisible : '+(e.message||e))})}
 
 const PALETTE=['#0ea5e9','#f97316','#14b8a6','#a855f7','#ef4444','#6366f1','#84cc16','#f43f5e'];
@@ -632,7 +651,7 @@ function rruleParse(v){const parts={};v.split(';').forEach(p=>{const kv=p.split(
   return {type:'none'}}
 
 /* ================= JSON base ================= */
-function exportJson(){dl(new Blob([JSON.stringify(DB,null,1)],{type:'application/json'}),'agenda-tjt-base-'+iso(new Date())+'.json');toast('Base exportée — déposez-la dans kDrive (Agenda TJT / 2 - Sauvegardes) ou partagez-la')}
+function exportJson(){dl(new Blob([JSON.stringify(DB,null,1)],{type:'application/json'}),'agenda-tjt-base-'+iso(new Date())+'.json');toast('Base exportée — fichier de sauvegarde')}
 function importJson(input){const f=input.files[0];if(!f)return;
   const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);
     if(!d.users||!d.agendas)throw 0;
@@ -706,28 +725,3 @@ function scanRappels(){
       if(h<=maintenantMin&&h+ev.rappel>=maintenantMin-60&&!DB.notified[ev.id+auj]){
         DB.notified[ev.id+auj]=1;saveDB();
         toast('🔔 Rappel : '+ev.titre+' à '+ev.debut+(ev.lieu?' — '+ev.lieu:''));
-        try{if(typeof Notification!=="undefined"&&Notification.permission==='granted')new Notification('📅 '+ev.titre,{body:ev.debut+(ev.lieu?' · '+ev.lieu:'')})}catch(e){}}}})
-}
-setInterval(scanRappels,60000);
-
-/* ================= Recherche ================= */
-function doSearch(q){clearTimeout(searchTimer);if(!q){return}
-  searchTimer=setTimeout(()=>{const t=norm(q);
-    const evs=DB.events.filter(ev=>moiJeVois(ev)&&(norm(ev.titre+' '+(ev.lieu||'')+' '+(ev.notes||'')).indexOf(t)>=0)).slice(0,10);
-    const tks=DB.tasks.filter(x=>norm(x.titre).indexOf(t)>=0).slice(0,5);
-    if(!evs.length&&!tks.length){toast('Aucun résultat pour « '+q+' »');return}
-    openModal('search');
-    document.getElementById('modal').innerHTML='<h2>🔍 Résultats « '+esc(q)+' »</h2>'
-    +evs.map(ev=>{const a=DB.agendas.find(a=>a.id===ev.agenda)||DB.agendas[0];return '<div class="ligne" style="cursor:pointer" onclick="cur=dariISO(\''+ev.date+'\');setView(\'jour\');closeModal()"><span class="dot" style="background:'+a.couleur+'"></span><span style="flex:1">'+esc(ev.titre)+'<br><span style="font-size:.72rem;color:#64748b">'+fmtCourt(dariISO(ev.date))+' '+ev.debut+' · '+esc(a.nom)+(ev.priv?' · 🔒 privé':'')+'</span></span></div>'}).join('')
-    +tks.map(x=>'<div class="ligne"><span style="flex:1">✅ '+esc(x.titre)+'</span></div>').join('')
-    +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'},350)}
-
-/* ================= Toast ================= */
-function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display='none'},4200)}
-
-/* ================= Démarrage ================= */
-loadDB();renderPin();
-if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
-</script>
-</body>
-</html>
