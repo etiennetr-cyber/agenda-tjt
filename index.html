@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.2.4';
+const VERSION='1.2.5';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -488,7 +488,7 @@ function reglagesModal(m){
   +'<div class="secTitle">☁️ Synchro Dropbox (partage entre appareils)</div>'
   +'<div class="info" style="font-size:.75rem">Connexion durable : indiquez la App key de votre appli Dropbox puis « 🔐 Se connecter » (une fois par appareil) — l’appli renouvelle ensuite son jeton toute seule, plus rien à refaire. Le champ « jeton permanent » ne sert que si votre appli Dropbox le propose encore.</div>'
   +'<div class="ligne"><input id="dbxKey" placeholder="App key (appli Dropbox)" value="'+esc(dbxKey())+'" style="flex:1" onchange="DB.dbx.key=this.value.trim();localStorage.setItem(\'ajtDbxKey\',DB.dbx.key);saveDB()"><input id="dbxTok" type="password" placeholder="jeton permanent (optionnel)" value="'+esc(dbxManuel())+'" style="flex:1" onchange="localStorage.setItem(\'ajtDbxToken\',this.value.trim());saveDB();toast(\'Jeton enregistré\')"></div>'
-  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxConnect()">🔐 Se connecter à Dropbox</button><button class="sec" onclick="dbxTest()">🔌 Tester</button><button class="sec" onclick="dbxSync(true,\'both\')">🔁 Synchroniser maintenant</button><button class="sec" onclick="DB.dbx.auto=DB.dbx.auto?0:1;saveDB();openModal(\'reglages\')">⏱ Auto : '+(DB.dbx.auto?'activée':'désactivée')+'</button></div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxConnect()">🔐 Se connecter à Dropbox</button><button class="sec" onclick="dbxTest()">🔌 Tester</button><button class="sec" onclick="dbxSync(true,\'both\')">🔁 Synchroniser maintenant</button><button class="sec" onclick="dbxPubAbonnement(true)">📅 Publier l’abonnement</button><button class="sec" onclick="DB.dbx.auto=DB.dbx.auto?0:1;saveDB();openModal(\'reglages\')">⏱ Auto : '+(DB.dbx.auto?'activée':'désactivée')+'</button></div>'
   +'<div class="info" style="font-size:.75rem">Connexion : <b>'+(dbxManuel()?'jeton permanent (pas de renouvellement)':(dbxAccess()||dbxRefresh()?'✅ connectée — renouvellement automatique':'non connectée'))+'</b></div>'
   +'<div class="secTitle" style="border:0;margin:12px 0 4px">📥 Passerelle .ics Dropbox</div>'
   +'<div class="info" style="font-size:.75rem">Déposez des fichiers .ics (exports Google, calendriers reçus) dans le dossier Dropbox « '+esc(dbxChemin())+'/Imports » puis cliquez : ils sont importés ici avec le choix de l’agenda de destination, les doublons sont ignorés.</div>'
@@ -841,12 +841,13 @@ function icsAbonnement(){
     if(ev.rappel)out+='BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:'+icsEsc(ev.titre)+'\r\nTRIGGER:-PT'+ev.rappel+'M\r\nEND:VALARM\r\n';
     out+='END:VEVENT\r\n'});
   return 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//AgendaTJT//FR\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:Agenda TJT\r\nX-PUBLISHED-TTL:PT1H\r\n'+out+'END:VCALENDAR'}
-async function dbxPubAbonnement(){
- if(+localStorage.getItem('ajtAbSpub'||0)>Date.now()-600000)return;
+async function dbxPubAbonnement(force){
+ if(!force&&+localStorage.getItem('ajtAbSpub')>Date.now()-600000)return;
  try{
   const r=await dbxApi('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/abonnement/agenda-tjt.ics',mode:'overwrite',mute:true}),'Content-Type':'text/calendar'},body:icsAbonnement()});
-  if(r.ok)localStorage.setItem('ajtAbSpub',String(Date.now()))
- }catch(e){}}
+  if(r.ok){localStorage.setItem('ajtAbSpub',String(Date.now()));toast('📅 Abonnement publié : '+dbxChemin()+'/abonnement/agenda-tjt.ics')}
+  else{const d=await r.text().catch(()=>'');toast('❌ Publication abonnement ('+r.status+') : '+d.slice(0,140))}
+ }catch(e){toast('❌ Publication abonnement : '+(e.message||e))}}
 async function dbxSync(manuel,mode){
  if(!dbxAccess()&&!(dbxRefresh()&&dbxKey())){if(manuel)toast('Connectez Dropbox dans ⚙️ Réglages (bouton 🔐)');return}
  try{
