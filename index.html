@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.2.0';
+const VERSION='1.2.1';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -486,9 +486,10 @@ function reglagesModal(m){
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="exportJson()">💾 Exporter la base</button><button class="sec" onclick="document.getElementById(\'jsonFile\').click()">📂 Importer la base</button></div>'
   +'<input type="file" id="jsonFile" accept=".json" style="display:none" onchange="importJson(this)">'
   +'<div class="secTitle">☁️ Synchro Dropbox (partage entre appareils)</div>'
-  +'<div class="info" style="font-size:.75rem">Base de l’agenda synchronisée dans votre Dropbox (application « App folder » : l’appli ne voit QUE son dossier). Chaque appareil fusionne ses modifications et récupère celles des autres, automatiquement toutes les minutes quand l’appli est ouverte.</div>'
-  +'<div class="ligne"><input id="dbxTok" type="password" placeholder="jeton Dropbox (par appareil)" value="'+esc(dbxToken())+'" style="flex:1" onchange="localStorage.setItem(\'ajtDbxToken\',this.value.trim());saveDB();toast(\'Jeton enregistré sur cet appareil\')"><input id="dbxDossier" placeholder="/AgendaTJT" value="'+esc(dbxChemin())+'" style="width:150px" onchange="DB.dbx.dossier=this.value.trim()||\'/AgendaTJT\';saveDB()"></div>'
-  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxTest()">🔌 Tester</button><button class="sec" onclick="dbxSync(true,\'both\')">🔁 Synchroniser maintenant</button><button class="sec" onclick="DB.dbx.auto=DB.dbx.auto?0:1;saveDB();openModal(\'reglages\')">⏱ Auto : '+(DB.dbx.auto?'activée':'désactivée')+'</button></div>'
+  +'<div class="info" style="font-size:.75rem">Connexion durable : indiquez la App key de votre appli Dropbox puis « 🔐 Se connecter » (une fois par appareil) — l’appli renouvelle ensuite son jeton toute seule, plus rien à refaire. Le champ « jeton permanent » ne sert que si votre appli Dropbox le propose encore.</div>'
+  +'<div class="ligne"><input id="dbxKey" placeholder="App key (appli Dropbox)" value="'+esc(dbxKey())+'" style="flex:1" onchange="DB.dbx.key=this.value.trim();localStorage.setItem(\'ajtDbxKey\',DB.dbx.key);saveDB()"><input id="dbxTok" type="password" placeholder="jeton permanent (optionnel)" value="'+esc(dbxManuel())+'" style="flex:1" onchange="localStorage.setItem(\'ajtDbxToken\',this.value.trim());saveDB();toast(\'Jeton enregistré\')"></div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxConnect()">🔐 Se connecter à Dropbox</button><button class="sec" onclick="dbxTest()">🔌 Tester</button><button class="sec" onclick="dbxSync(true,\'both\')">🔁 Synchroniser maintenant</button><button class="sec" onclick="DB.dbx.auto=DB.dbx.auto?0:1;saveDB();openModal(\'reglages\')">⏱ Auto : '+(DB.dbx.auto?'activée':'désactivée')+'</button></div>'
+  +'<div class="info" style="font-size:.75rem">Connexion : <b>'+(dbxManuel()?'jeton permanent (pas de renouvellement)':(dbxAccess()||dbxRefresh()?'✅ connectée — renouvellement automatique':'non connectée'))+'</b></div>'
   +'<div class="secTitle" style="border:0;margin:12px 0 4px">📥 Passerelle .ics Dropbox</div>'
   +'<div class="info" style="font-size:.75rem">Déposez des fichiers .ics (exports Google, calendriers reçus) dans le dossier Dropbox « '+esc(dbxChemin())+'/Imports » puis cliquez : ils sont importés ici avec le choix de l’agenda de destination, les doublons sont ignorés.</div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxImportIcs()">📥 Importer les .ics du dossier Dropbox</button></div>'
@@ -743,49 +744,103 @@ function mergeBase(r){
   const not=Object.assign({},(r&&r.notified)||{},DB.notified||{});
   return {version:VERSION,users:(src.users||DB.users).slice(),agendas:(src.agendas||DB.agendas).slice(),events:ev,tasks:tk,log,notified:not,affichage:(src&&src.affichage)||DB.affichage||{},rappelDef:(src&&src.rappelDef!=null)?src.rappelDef:DB.rappelDef,vacances:(src&&src.vacances)||DB.vacances||[],tomb,dbx:DB.dbx};
 }
-/* --- Accès Dropbox (jeton par appareil, jamais dans la base ni sur GitHub) --- */
-function dbxToken(){return localStorage.getItem('ajtDbxToken')||''}
-function dbxTest(){const t=dbxToken();if(!t){toast('Collez d’abord le jeton Dropbox');return}
- fetch('https://api.dropboxapi.com/2/users/get_current_account',{method:'POST',headers:{Authorization:'Bearer '+t}})
+/* --- Accès Dropbox --- jeton permanent (applis anciennes) OU connexion
+   officielle avec renouvellement automatique : App key + refresh token
+   par appareil (localStorage, jamais dans la base ni sur GitHub). --- */
+function dbxManuel(){return localStorage.getItem('ajtDbxToken')||''}
+function dbxAccess(){return dbxManuel()||(localStorage.getItem('ajtDbxAccess')||'')}
+function dbxRefresh(){return localStorage.getItem('ajtDbxRefresh')||''}
+function dbxKey(){return (DB.dbx&&DB.dbx.key)||localStorage.getItem('ajtDbxKey')||''}
+async function dbxRenew(){
+ if(dbxManuel())return dbxManuel();
+ const rf=dbxRefresh(),k=dbxKey();
+ if(!rf||!k)throw new Error('non connecté à Dropbox (Réglages → Se connecter)');
+ const b=new URLSearchParams({grant_type:'refresh_token',refresh_token:rf,client_id:k});
+ const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b.toString()});
+ if(!r.ok)throw new Error('renouvellement du jeton impossible ('+r.status+')');
+ const j=await r.json();
+ localStorage.setItem('ajtDbxAccess',j.access_token);
+ if(j.refresh_token)localStorage.setItem('ajtDbxRefresh',j.refresh_token);
+ localStorage.setItem('ajtDbxExp',String(Date.now()+(((j.expires_in||14400)-120))*1000));
+ return j.access_token}
+async function dbxTok(){
+ if(dbxManuel())return dbxManuel();
+ if(!dbxAccess())throw new Error('Connectez Dropbox depuis ⚙️ Réglages');
+ if(!localStorage.getItem('ajtDbxExp')||+localStorage.getItem('ajtDbxExp')<Date.now())await dbxRenew();
+ return dbxAccess()}
+async function dbxApi(url,opts,reessai){
+ const t=await dbxTok();
+ const r=await fetch(url,{method:opts.method||'GET',headers:Object.assign({},opts.headers||{},{Authorization:'Bearer '+t}),body:opts.body});
+ if(r.status===401&&!dbxManuel()&&reessai!==false){await dbxRenew();return dbxApi(url,opts,false)}
+ return r}
+async function dbxConnect(){
+ const k=dbxKey();
+ if(!k){toast('Renseignez d’abord la clé de l’application (App key)');return}
+ const v=[].map.call(crypto.getRandomValues(new Uint8Array(48)),x=>('0'+x.toString(16)).slice(-2)).join('');
+ localStorage.setItem('ajtDbxVerifier',v);
+ const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));
+ const ch=btoa(String.fromCharCode.apply(null,new Uint8Array(d))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ const ru=location.origin+location.pathname;
+ location.href='https://www.dropbox.com/oauth2/authorize?client_id='+encodeURIComponent(k)+'&response_type=code&redirect_uri='+encodeURIComponent(ru)+'&token_access_type=offline&code_challenge='+ch+'&code_challenge_method=S256&state=ajt'}
+async function dbxGrab(){
+ const q=new URLSearchParams(location.search);
+ if(q.get('state')!=='ajt')return;
+ const code=q.get('code');
+ if(!code)return;
+ const k=dbxKey(),v=localStorage.getItem('ajtDbxVerifier')||'';
+ const ru=location.origin+location.pathname;
+ try{
+  const b=new URLSearchParams({code:code,grant_type:'authorization_code',code_verifier:v,client_id:k,redirect_uri:ru});
+  const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b.toString()});
+  if(!r.ok)throw new Error('échange refusé ('+r.status+')');
+  const j=await r.json();
+  localStorage.setItem('ajtDbxAccess',j.access_token);
+  if(j.refresh_token)localStorage.setItem('ajtDbxRefresh',j.refresh_token);
+  localStorage.setItem('ajtDbxExp',String(Date.now()+(((j.expires_in||14400)-120))*1000));
+  history.replaceState(null,'',ru);
+  toast('✅ Dropbox connecté — renouvellement automatique activé');
+ }catch(e){toast('❌ Connexion Dropbox : '+e.message)}}
+function dbxTest(){
+ dbxApi('https://api.dropboxapi.com/2/users/get_current_account',{method:'POST'})
  .then(r=>{if(!r.ok)throw new Error('jeton refusé ('+r.status+')');return r.json()})
  .then(j=>toast('✅ Dropbox connecté : '+(j.email||'compte OK')))
  .catch(e=>toast('❌ '+e.message))}
 function dbxChemin(){return (DB.dbx&&DB.dbx.dossier)||'/AgendaTJT'}
-async function dbxGet(){const t=dbxToken();
- const r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+t,'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/base-agenda-tjt.json'})}});
+async function dbxGet(){
+ const r=await dbxApi('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/base-agenda-tjt.json'})}});
  if(r.status===409)return null;
  if(!r.ok)throw new Error('erreur '+r.status);
  const txt=await r.text();return txt?JSON.parse(txt):null}
-async function dbxSend(){const t=dbxToken();
- const r=await fetch('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{Authorization:'Bearer '+t,'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/base-agenda-tjt.json',mode:'overwrite',mute:true}),'Content-Type':'application/octet-stream'},body:JSON.stringify(DB)});
+async function dbxSend(){
+ const r=await dbxApi('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/base-agenda-tjt.json',mode:'overwrite',mute:true}),'Content-Type':'application/octet-stream'},body:JSON.stringify(DB)});
  if(!r.ok)throw new Error('envoi refusé ('+r.status+')')}
-async function dbxSync(manuel,mode){const t=dbxToken();
- if(!t){if(manuel)toast('Collez d’abord le jeton Dropbox dans Réglages');return}
+async function dbxSync(manuel,mode){
+ if(!dbxAccess()&&!(dbxRefresh()&&dbxKey())){if(manuel)toast('Connectez Dropbox dans ⚙️ Réglages (bouton 🔐)');return}
  try{
   if(mode!=='push'){const rem=await dbxGet();
    if(rem&&rem.events){DB=mergeBase(rem);saveDB();render()}}
   if(mode!=='pull')await dbxSend();
   if(manuel)toast(mode==='push'?'☁️ Base envoyée dans Dropbox':mode==='pull'?'⬇️ Base récupérée et fusionnée':'🔁 Synchro Dropbox effectuée');
  }catch(e){if(manuel)toast('❌ Synchro Dropbox impossible : '+(e.message||e))}}
-async function dbxImportIcs(){const t=dbxToken();
- if(!t){toast('Collez d’abord le jeton Dropbox dans Réglages');return}
+async function dbxImportIcs(){
+ if(!dbxAccess()&&!(dbxRefresh()&&dbxKey())){toast('Connectez Dropbox dans ⚙️ Réglages (bouton 🔐)');return}
  try{
-  const r=await fetch('https://api.dropboxapi.com/2/files/list_folder',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Imports',recursive:false})});
+  const r=await dbxApi('https://api.dropboxapi.com/2/files/list_folder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Imports',recursive:false})});
   if(!r.ok){if(r.status===409)throw new Error('dossier « Imports » introuvable dans Dropbox — créez-le puis déposez-y les .ics');throw new Error('erreur '+r.status)}
   const j=await r.json();
   const fichiers=(j.entries||[]).filter(e=>e['.tag']==='file'&&/\.ics$/i.test(e.name));
   if(!fichiers.length){toast('Aucun fichier .ics dans '+dbxChemin()+'/Imports');return}
   const lots=[];
   for(const f of fichiers){
-   const r2=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+t,'Dropbox-API-Arg':JSON.stringify({path:f.path_lower})}});
+   const r2=await dbxApi('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:f.path_lower})}});
    if(!r2.ok)continue;
    const txt=await r2.text();const x=icsExtract(txt);
    if(x.events.length)lots.push({nom:(x.calName||f.name.replace(/\.ics$/i,'')),events:x.events})}
   if(!lots.length){toast('Aucun événement trouvé dans les .ics du dossier');return}
   icsImportUi(lots);
  }catch(e){toast('❌ Import Dropbox : '+(e.message||e))}}
-setInterval(function(){try{const S=DB&&DB.dbx;if(S&&S.auto&&dbxToken())dbxSync(false,'both')}catch(e){}},60000);
-setTimeout(function(){try{const S=DB&&DB.dbx;if(S&&S.auto&&dbxToken())dbxSync(false,'both')}catch(e){}},4000);
+setInterval(function(){try{const S=DB&&DB.dbx;if(S&&S.auto&&(dbxAccess()||dbxRefresh()))dbxSync(false,'both')}catch(e){}},60000);
+setTimeout(function(){try{const S=DB&&DB.dbx;if(S&&S.auto&&(dbxAccess()||dbxRefresh()))dbxSync(false,'both')}catch(e){}},4000);
 
 setInterval(scanRappels,60000);
 
@@ -805,7 +860,7 @@ function doSearch(q){clearTimeout(searchTimer);if(!q){return}
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display='none'},4200)}
 
 /* ================= Démarrage ================= */
-loadDB();renderPin();
+loadDB();dbxGrab();renderPin();
 if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 </script>
 </body>
