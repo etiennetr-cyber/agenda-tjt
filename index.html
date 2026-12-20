@@ -85,7 +85,8 @@ main{flex:1;padding:10px;overflow:auto}
 .modal{background:#fff;border-radius:16px;padding:18px;width:min(500px,100%);max-height:88vh;overflow:auto}
 .modal h2{font-size:1rem;margin-bottom:10px}
 .modal label{font-size:.7rem;color:#64748b;display:block;margin:10px 0 3px}
-.row{display:flex;gap:8px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:start}
+.row input,.row select{width:100%;box-sizing:border-box}
 .row>*{flex:1}
 .btns{display:flex;gap:8px;margin-top:16px;justify-content:flex-end;flex-wrap:wrap}
 .btns .prim{background:var(--fg);color:#fff;border:0;border-radius:10px;padding:9px 16px}
@@ -150,7 +151,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.4.2';
+const VERSION='1.5.0';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -291,7 +292,7 @@ function majLabel(){const d=cur;document.getElementById('lblDate').textContent=v
 function nbJour(d){return DB.events.filter(ev=>moiJeVois(ev)&&occurr(ev,d,d).length).length}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 
-function evJournee(ev){return !!(ev.journee||(ev.fin&&ev.fin>ev.date))}
+function evJournee(ev){return !!(ev.journee||((ev.fin&&ev.fin>ev.date)&&(!ev.debut||ev.debut==='00:00')&&(!ev.duree||+ev.duree===0)))}
 function eventsDu(d){return DB.events.filter(ev=>moiJeVois(ev)&&agOn(ev.agenda)&&recMatch(ev,d))}
 function renderGrid(n){
   const H0=6,H1=23,PXH=36;let hoursHtml='';for(let h=H0;h<=H1;h++)hoursHtml+=h+'h<br>';
@@ -300,7 +301,14 @@ function renderGrid(n){
   const cols=days.map(d=>{
     let slots='';
     for(let h=H0;h<=H1;h++)slots+='<div style="height:'+PXH+'px;border-top:1px solid #f4f7fa"></div>';
-    const evs=eventsDu(d).filter(ev=>!evJournee(ev)).map(ev=>({ev,start:hm2mn(ev.debut),len:ev.duree})).sort((a,b)=>a.start-b.start);
+    const evs=eventsDu(d).filter(ev=>!evJournee(ev)).map(ev=>{
+      const multi=ev.fin&&ev.fin>ev.date;let start=hm2mn(ev.debut),len=ev.duree;
+      if(multi){const endT=(hm2mn(ev.debut)+ev.duree);
+        if(iso(d)===ev.date){start=hm2mn(ev.debut);len=1440-start}
+        else if(iso(d)===ev.fin){start=0;len=endT%1440}
+        else{start=0;len=1440}}
+      const dS=Math.max(start,H0*60),dE=Math.min(start+len,(H1+1)*60);
+      return {ev,start:dS,len:Math.max(0,dE-dS)}}).filter(x=>x.len>0).sort((a,b)=>a.start-b.start);
     // couloirs simples
     const lanes=[];evs.forEach(x=>{let li=0;while(lanes[li]&&lanes[li]>x.start)li++;lanes[li]=x.start+x.len;x.lane=li;x.nlanes=0});
     const maxLane=Math.max(1,lanes.length);evs.forEach(x=>x.nlanes=maxLane);
@@ -361,7 +369,7 @@ function eventModal(m,evId,dateCible){
 
 
   +'<div class="row"><div><label>Jour de début</label><input type="date" id="fDate" value="'+date+'"></div><div><label>Heure début <span style="font-weight:400;color:#94a3b8">(vide = journée entière)</span></label><input type="time" id="fHeure" value="'+((ev&&!evJournee(ev))?ev.debut:'')+'" onchange="majHeureFields()"></div><div id="dWrap"'+((ev&&!evJournee(ev))?'':' style="display:none"')+'><label>Durée (h)</label><input type="number" id="fDuree" min="0.25" step="0.25" value="'+(((ev&&!evJournee(ev))?ev.duree:60)/60)+'"></div></div>'
-  +'<div class="row" id="finWrap"'+((ev&&ev.rec&&ev.rec.type!=='none')?' style="display:none"':'')+'><div><label>Jour de fin (optionnel)</label><input type="date" id="fFin" value="'+(ev&&ev.fin?ev.fin:date)+'" title="Identique au jour de début = un seul jour"></div><div id="hfWrap"'+((ev&&!evJournee(ev))?'':' style="display:none"')+'><label>Heure fin (optionnelle)</label><input type="time" id="fHeureFin" value="'+((ev&&!evJournee(ev)&&ev.duree>0)?mn2hm(hm2mn(ev.debut)+ev.duree):'')+'" onchange="calcDureeUi()"></div></div>'
+  +'<div class="row" id="finWrap"'+((ev&&ev.rec&&ev.rec.type!=='none')?' style="display:none"':'')+'><div><label>Jour de fin (optionnel)</label><input type="date" id="fFin" value="'+(ev&&ev.fin?ev.fin:date)+'" title="Identique au jour de début = un seul jour"></div><div id="hfWrap"'+((ev&&!evJournee(ev))?'':' style="display:none"')+'><label>Heure fin (optionnelle)</label><input type="time" id="fHeureFin" value="'+((ev&&!evJournee(ev)&&ev.duree>0)?mn2hm((hm2mn(ev.debut)+ev.duree)%1440):'')+'" onchange="calcDureeUi()"></div></div>'
   +'<label>Agenda</label><select id="fAg">'+DB.agendas.map(a=>'<option value="'+a.id+'"'+((ev&&ev.agenda===a.id)||(!ev&&a.id===monAgenda())?' selected':'')+'>'+esc(a.nom)+'</option>').join('')+'</select>'
   +'<label>Récurrence</label><select id="fRep" onchange="repChange()">'+recOpts+'</select>'
   +'<div id="repExtra"></div>'
@@ -415,7 +423,7 @@ function inviteMail(){
   const journee=!heure;const endDate=(fin&&fin>date)?fin:date;
   let ics='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//AgendaTJT//FR\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\nUID:'+Date.now()+'@agendaTJT\r\nSUMMARY:'+icsEsc(t)+'\r\n';
   if(journee)ics+='DTSTART;VALUE=DATE:'+date.replace(/-/g,'')+'\r\nDTEND;VALUE=DATE:'+iso(addDays(dariISO(endDate),1)).replace(/-/g,'')+'\r\n';
-  else{const end=mn2hm(hm2mn(heure)+Math.max(15,Math.round((parseFloat(document.getElementById('fDuree').value)||1)*60)));ics+='DTSTART:'+icsDT(date,heure)+'\r\nDTEND:'+icsDT(endDate,end)+'\r\n'}
+  else{const end=mn2hm((hm2mn(heure)+Math.max(15,Math.round((parseFloat(document.getElementById('fDuree').value)||1)*60)))%1440);ics+='DTSTART:'+icsDT(date,heure)+'\r\nDTEND:'+icsDT(endDate,end)+'\r\n'}
   if(lieu)ics+='LOCATION:'+icsEsc(lieu)+'\r\n';
   if(notes)ics+='DESCRIPTION:'+icsEsc(notes)+'\r\n';
   ics+='BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:'+icsEsc(t)+'\r\nTRIGGER:-PT60M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
@@ -555,7 +563,7 @@ function icsExport(){
   DB.events.filter(ev=>(!ag||ev.agenda===ag)&&moiJeVois(ev)).forEach(ev=>{
     if(ev.date>fin)return;
     const rr=ev.rec||{type:'none'};const endDate=(rr.type==='none'&&ev.fin&&ev.fin>ev.date)?ev.fin:ev.date;
-    const end=mn2hm(hm2mn(ev.debut)+ev.duree);
+    const end=mn2hm((hm2mn(ev.debut)+ev.duree)%1440);
     out+='BEGIN:VEVENT\r\nUID:'+ev.id+'@agendaTJT\r\nSUMMARY:'+icsEsc((agn&&!ag?agn.nom+' : ':'')+ev.titre)+'\r\n';
     if(evJournee(ev))out+='DTSTART;VALUE=DATE:'+ev.date.replace(/-/g,'')+'\r\nDTEND;VALUE=DATE:'+iso(addDays(dariISO(endDate),1)).replace(/-/g,'')+'\r\n';
     else out+='DTSTART:'+icsDT(ev.date,ev.debut)+'\r\nDTEND:'+icsDT(endDate,end)+'\r\n';
@@ -863,7 +871,7 @@ async function dbxBackupDated(){
 function icsAbonnement(){
   let out='';
   DB.events.filter(ev=>!ev.priv).forEach(ev=>{
-    const end=mn2hm(hm2mn(ev.debut)+ev.duree);
+    const end=mn2hm((hm2mn(ev.debut)+ev.duree)%1440);
     const rr=ev.rec||{type:'none'};const endDate=(rr.type==='none'&&ev.fin&&ev.fin>ev.date)?ev.fin:ev.date;
     out+='BEGIN:VEVENT\r\nUID:'+ev.id+'@agendaTJT\r\nSUMMARY:'+icsEsc(ev.titre)+'\r\n';
     if(evJournee(ev))out+='DTSTART;VALUE=DATE:'+ev.date.replace(/-/g,'')+'\r\nDTEND;VALUE=DATE:'+iso(addDays(dariISO(endDate),1)).replace(/-/g,'')+'\r\n';
