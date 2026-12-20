@@ -151,7 +151,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.2';
+const VERSION='1.7.3';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -340,7 +340,7 @@ function setView(v){view=v;document.querySelectorAll('.vbtn').forEach(b=>b.class
 function tasksHtml(){const auj=iso(new Date());
   const act=DB.tasks.filter(t=>!t.fait);
   const don=DB.tasks.filter(t=>t.fait);
-  const ligne=t=>'<div class="task"><input type="checkbox" onchange="doneTask(\''+t.id+'\')"><span style="flex:1;min-width:0;overflow-wrap:anywhere">'+esc(t.titre)+(t.eche?'<br><span style="font-size:.7rem;color:'+(t.eche<auj?'#dc2626':'#64748b')+'">📅 '+(t.eche<auj?'en retard — échéance ':'échéance ')+esc(t.eche)+'</span>':'')+'</span><button class="icoBtn" style="padding:1px 4px;font-size:.72rem;flex:0 0 auto" title="Modifier" onclick="startEditTask(\''+t.id+'\')">✎</button></div>';
+  const ligne=t=>'<div class="task"><input type="checkbox" onchange="doneTask(\''+t.id+'\')"><span style="flex:1;min-width:0;overflow-wrap:anywhere">'+esc(t.titre)+(t.eche?'<br><span style="font-size:.7rem;color:'+(t.eche<auj?'#dc2626':'#64748b')+'">📅 '+(t.eche<auj?'en retard — échéance ':'échéance ')+esc(t.eche.slice(8,10)+'-'+t.eche.slice(5,7)+'-'+t.eche.slice(0,4))+'</span>':'')+'</span><button class="icoBtn" style="padding:1px 4px;font-size:.72rem;flex:0 0 auto" title="Modifier" onclick="startEditTask(\''+t.id+'\')">✎</button></div>';
   const t=act.map(t=>t.id===editTaskId
     ?'<div class="task" style="flex-direction:column;align-items:stretch;gap:6px"><input id="edTitre" value="'+esc(t.titre)+'" style="flex:1"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="date" id="edDate" value="'+esc(t.eche||'')+'" title="Échéance (optionnelle)" style="width:150px"><button class="icoBtn prim" style="padding:2px 8px" onclick="saveEditTask(\''+t.id+'\')">✓</button><button class="icoBtn" style="padding:2px 8px" onclick="cancelEditTask()">✕</button></div></div>'
     :ligne(t)).join('')||'<div style="font-size:.78rem;color:#94a3b8">Aucun pense-bête 🎉</div>';
@@ -360,6 +360,7 @@ function saveEditTask(id){const t=DB.tasks.find(x=>x.id===id);if(!t)return;
   if(ti){const v=ti.value.trim();if(v)t.titre=v}
   if(da){if(da.value)t.eche=da.value;else delete t.eche}
   editTaskId=null;saveDB();render();if(openKind==='tasks')openModal('tasks');toast('Pense-bête modifié ✔')}
+function purgeDone(){const n=DB.tasks.filter(t=>t.fait).length;if(!n){toast('Aucune tâche terminée à purger');return}if(!confirm('Supprimer les '+n+' tâche(s) terminée(s) ?\nElles ne pourront pas être réactivées.'))return;DB.log=DB.log||[];DB.tasks=DB.tasks.filter(t=>!t.fait);logAdd('tache','🧹 purge : '+n+' tâche(s) terminée(s) supprimée(s)');saveDB();render();openModal('tasks');toast(n+' tâche(s) terminée(s) supprimée(s) 🧹')}
 function delTask(id){const t=DB.tasks.find(x=>x.id===id);DB.tasks=DB.tasks.filter(x=>x.id!==id);if(t)logAdd('tache','🗑 '+t.titre+' supprimé');saveDB();render();openModal('tasks')}
 
 /* ================= Modales ================= */
@@ -370,7 +371,7 @@ function openModal(kind,evId,dateCible){
   else if(kind==='tasks'){const tk=tasksHtml();
     m.innerHTML='<h2>✅ Pense-bêtes</h2><p style="font-size:.78rem;color:#64748b">Cocher = terminé (la tâche passe dans « Terminées » ci-dessous) ; décocher = retour dans la liste à faire. ✎ = modifier le texte ou la date.</p>'
     +'<div class="ligne" style="margin-top:8px"><input id="newTask" placeholder="Nouveau pense-bête (ou 🎤 dicter puis coller ici)" style="flex:1"><button class="icoBtn prim" onclick="addTask()">＋</button></div>'
-    +tk.tasks+(tk.done?'<h3 style="font-size:.72rem;color:#64748b;margin:14px 0 4px">Terminées — décocher pour réactiver</h3>'+tk.done:'')
+    +tk.tasks+(tk.done?'<h3 style="font-size:.72rem;color:#64748b;margin:14px 0 4px;display:flex;justify-content:space-between;align-items:center">Terminées — décocher pour réactiver <button class="icoBtn" style="padding:2px 6px;font-size:.72rem" title="Supprimer toutes les tâches terminées" onclick="purgeDone()">🧹</button></h3>'+tk.done:'')
     +'<h3 style="font-size:.72rem;color:#64748b;margin:14px 0 4px">Historique (200 dernières actions, horodatées)</h3><div class="hist">'+(tk.hist||'—')+'</div>'
     +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'}
   else if(kind==='voice'){voiceModal(m)}
@@ -484,7 +485,7 @@ function parseVoice(){
   const raw=document.getElementById('voiceTxt').value.trim();if(!raw)return;
   const t=norm(raw);
   // pense-bête ?
-  if(/pense.?bete|^note\b/.test(t)){const titre=raw.replace(/^.*?(pense.?bête|Note)\s*:?\s*/i,'').trim();if(titre){DB.tasks.push({id:uid('t'),titre,fait:0});saveDB();render();closeModal();toast('Pense-bête ajouté : '+titre);return}}
+  if(/pense.?bete|^note\b|^t[âa]che\b/.test(t)){const titre=raw.replace(/^.*?(pense.?b[êe]te|Note|T[âa]che)\s*:?\s*/i,'').trim();if(titre){DB.tasks.push({id:uid('t'),titre,fait:0});saveDB();render();closeModal();toast('Pense-bête ajouté : '+titre);return}}
   // agenda/utilisateur (prénom OU nom d'agenda OU identifiant d'agenda cité)
   let agenda=monAgenda();
   const u=DB.users.find(u=>norm(u.nom).split(' ')[0].length>1&&t.indexOf(norm(u.nom).split(' ')[0])>=0);
