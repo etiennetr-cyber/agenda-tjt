@@ -151,7 +151,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.0';
+const VERSION='1.7.1';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -544,9 +544,9 @@ function reglagesModal(m){
   +'<div class="info" style="font-size:.75rem">Connexion durable : indiquez la App key de votre appli Dropbox puis « 🔐 Se connecter » (une fois par appareil) — l’appli renouvelle ensuite son jeton toute seule, plus rien à refaire. Le champ « jeton permanent » ne sert que si votre appli Dropbox le propose encore.</div>'
   +'<div class="ligne"><input id="dbxKey" placeholder="App key (appli Dropbox)" value="'+esc(dbxKey())+'" style="flex:1" onchange="DB.dbx.key=this.value.trim();localStorage.setItem(\'ajtDbxKey\',DB.dbx.key);saveDB()"><input id="dbxTok" type="password" placeholder="jeton permanent (optionnel)" value="'+esc(dbxManuel())+'" style="flex:1" onchange="localStorage.setItem(\'ajtDbxToken\',this.value.trim());saveDB();toast(\'Jeton enregistré\')"></div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxConnect()">🔐 Se connecter à Dropbox</button><button class="sec" onclick="dbxTest()">🔌 Tester</button><button class="sec" onclick="dbxSync(true,\'both\')">🔁 Synchroniser maintenant</button><button class="sec" onclick="dbxPubAbonnement(true)">📅 Publier l’abonnement</button><button class="sec" onclick="DB.dbx.auto=DB.dbx.auto?0:1;saveDB();openModal(\'reglages\')">⏱ Auto : '+(DB.dbx.auto?'activée':'désactivée')+'</button></div>'
-  +'<div class="info" style="font-size:.75rem">Connexion : <b>'+(dbxManuel()?'jeton permanent (pas de renouvellement)':(dbxAccess()||dbxRefresh()?'✅ connectée — renouvellement automatique':'non connectée'))+'</b></div>'
+  +'<div class="info" style="font-size:.75rem">Connexion : <b>'+(dbxManuel()?'jeton permanent (pas de renouvellement)':(dbxAccess()||dbxRefresh()?'✅ connectée — renouvellement automatique':'non connectée'))+'</b></div>'+'<div class="ligne" style="margin-top:6px;align-items:center"><span style="font-size:.8rem">🗂 Sauvegardes quotidiennes conservées</span><input type="number" min="1" max="365" value="'+((DB.dbx&&DB.dbx.maxBak!=null)?DB.dbx.maxBak:30)+'" style="width:70px" onchange="DB.dbx.maxBak=Math.max(1,Math.min(365,parseInt(this.value)||30));saveDB();toast(\'Limite : \'+DB.dbx.maxBak+\' sauvegardes — les plus anciennes seront supprimées à la prochaine sauvegarde quotidienne\')"></div>'
   +'<div class="secTitle" style="border:0;margin:12px 0 4px">📥 Passerelle .ics Dropbox</div>'
-  +'<div class="info" style="font-size:.75rem">Déposez des fichiers .ics (exports Google, calendriers reçus) dans le dossier Dropbox « '+esc(dbxChemin())+'/Imports » puis cliquez : ils sont importés ici avec le choix de l’agenda de destination, les doublons sont ignorés.</div>'
+  +'<div class="info" style="font-size:.75rem">Sauvegarde quotidienne automatique (1 max par jour) dans « '+esc(dbxChemin())+'/Sauvegardes » — au-delà de la limite choisie, les plus anciennes sont supprimées. Déposez des fichiers .ics (exports Google, calendriers reçus) dans le dossier Dropbox « '+esc(dbxChemin())+'/Imports » puis cliquez : ils sont importés ici avec le choix de l’agenda de destination, les doublons sont ignorés.</div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxImportIcs()">📥 Importer les .ics du dossier Dropbox</button></div>'
   +'<div class="info" style="font-size:.75rem">Fusion intelligente : l’élément le plus récent gagne (événements, pense-bêtes), les suppressions sont propagées. 💾 Exporter la base reste la sauvegarde de référence.</div>'
   +'<div class="secTitle">🎓 Divers</div><div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="demoData()">🎬 Charger la base de démonstration</button><button class="sec" onclick="nettoiePasses()">🧹 Supprimer les événements passés</button><button class="dang" onclick="resetData()">♻️ Tout effacer (événements + pense-bêtes)</button></div>'
@@ -877,7 +877,18 @@ async function dbxBackupDated(){
  if(localStorage.getItem('ajtDbxLastBak')===jour)return;
  try{
   const r=await dbxApi('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/Sauvegardes/base-'+jour+'.json',mode:'overwrite',mute:true}),'Content-Type':'application/octet-stream'},body:JSON.stringify(DB)});
-  if(r.ok)localStorage.setItem('ajtDbxLastBak',jour)
+  if(r.ok){localStorage.setItem('ajtDbxLastBak',jour);dbxPurgeBak()}
+ }catch(e){}}
+async function dbxPurgeBak(){
+ try{
+  const max=Math.max(1,Math.min(365,Number((DB.dbx&&DB.dbx.maxBak!=null)?DB.dbx.maxBak:30)||30));
+  const r=await dbxApi('https://api.dropboxapi.com/2/files/list_folder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Sauvegardes',recursive:false})});
+  if(!r.ok)return;
+  const j=await r.json();
+  let fl=(j.entries||[]).filter(f=>f['.tag']==='file'&&/^base-.*\.json$/.test(f.name||''));
+  fl.sort((a,b)=>(b.name||'').localeCompare(a.name||''));
+  const exc=fl.slice(max);
+  for(const f of exc){try{await dbxApi('https://api.dropboxapi.com/2/files/delete_v2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:f.path_lower})})}catch(e){}}
  }catch(e){}}
 function icsAbonnement(){
   let out='';
