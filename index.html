@@ -155,7 +155,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.4';
+const VERSION='1.7.5';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -428,6 +428,7 @@ function eventModal(m,evId,dateCible){
   +'<div class="info">🎤 Dictée possible : « Dentiste pour Utilisateur 2, mardi 14h, répéter chaque 6 mois » — l\'appli remplit le formulaire, vous confirmez.</div>'
   +(ev&&ev.rec&&ev.rec.type!=='none'?'<div class="info">🔁 <b>Série récurrente</b> démarrée le '+fmtLong(dariISO(ev.date))+(dateCible&&dateCible!==ev.date?' — occurrence ouverte : '+fmtLong(dariISO(dateCible)):'')+'. Modifier (même la date) s\'applique à <b>toute la série</b>.</div>':'')
   +'<div class="btns">'+(ev?'<button class="dang" onclick="supprEvent(\''+ev.id+'\','+(dateCible&&dateCible!==ev.date?'\''+dateCible+'\'':'null')+')">Supprimer</button>':'')+'<button class="sec" onclick="closeModal()">Annuler</button><button class="prim" onclick="saveEvent('+(ev?'\''+ev.id+'\'':'null')+')">'+(ev?'Enregistrer':'Ajouter')+'</button></div>';
+  window.__repInit=(ev&&ev.rec&&ev.rec.type!=='none')?{jusqua:ev.rec.jusqua||'',count:ev.rec.count||''}:null;
   repChange();majHeureFields()}
 function recSelectHtml(ev){const r=ev?(ev.rec||{type:'none'}):{type:'none'};
   return [['none','Aucune'],['daily','Quotidienne'],['weekly1','Chaque semaine (même jour)'],['weekly2','1 semaine sur 2'],['monthly-date','Chaque mois (même jour du mois)'],['monthly-ord','Chaque mois (le 1er mardi, etc.)'],['yearly','Chaque année']]
@@ -436,9 +437,18 @@ function recSelectHtml(ev){const r=ev?(ev.rec||{type:'none'}):{type:'none'};
 function majHeureFields(){const h=document.getElementById('fHeure').value;const dw=document.getElementById('dWrap'),hf=document.getElementById('hfWrap');if(dw)dw.style.display=h?'':'none';if(hf)hf.style.display=h?'':'none'}
 function calcDureeUi(){const hd=document.getElementById('fHeure').value;if(!hd)return;const hf=document.getElementById('fHeureFin').value;if(!hf)return;const fd=document.getElementById('fDate').value;const ffv=document.getElementById('fFin').value;const jours=Math.max(0,Math.round((dariISO(ffv>fd?ffv:fd)-dariISO(fd))/864e5));let d=hm2mn(hf)-hm2mn(hd)+jours*1440;if(d<=0)d+=1440;document.getElementById('fDuree').value=(d/60)}
 function repChange(){const v=document.getElementById('fRep').value;const ex=document.getElementById('repExtra');const fw=document.getElementById('finWrap');if(fw)fw.style.display=v==='none'?'':'none';
+  if(v==='none'){ex.innerHTML='';return}
+  const init=window.__repInit||{};window.__repInit=null;
+  let h='';
   if(v==='monthly-ord'){const cur=document.getElementById('fDate').value;const wd=(dariISO(cur).getDay()+6)%7;
-    ex.innerHTML='<label>Lequel ?</label><select id="fOrd"><option value="1">1er</option><option value="2">2e</option><option value="3">3e</option><option value="4">4e</option><option value="-1">dernier</option></select>'}
-  else ex.innerHTML=''}
+    h+='<label>Lequel ?</label><select id="fOrd"><option value="1">1er</option><option value="2">2e</option><option value="3">3e</option><option value="4">4e</option><option value="-1">dernier</option></select>'}
+  h+='<label>Fin de la série (optionnel)</label>'
+   +'<select id="fFinMode" onchange="finModeChange()"><option value="">Sans fin</option><option value="date"'+(init.jusqua?' selected':'')+'>Jusqu’au (date de fin)</option><option value="count"'+(init.count?' selected':'')+'>Après un nombre de fois</option></select>'
+   +'<div id="finDateW" style="'+(init.jusqua?'':'display:none')+';margin-top:4px"><input type="date" id="fJusqua" value="'+esc(init.jusqua||'')+'" title="Ex : fin d’année scolaire"> <button type="button" class="sec" onclick="finScolaire()" title="Prochain 30 juin">🎓 Fin d’année scolaire</button></div>'
+   +'<div id="finCountW" style="'+(init.count?'':'display:none')+';margin-top:4px"><input type="number" id="fCount" min="2" step="1" value="'+(init.count||'')+'" style="width:80px"> <span style="font-size:.72rem;color:#64748b">fois au total</span></div>';
+  ex.innerHTML=h}
+function finModeChange(){const m=document.getElementById('fFinMode').value;const d=document.getElementById('finDateW'),c=document.getElementById('finCountW');if(d)d.style.display=m==='date'?'':'none';if(c)c.style.display=m==='count'?'':'none'}
+function finScolaire(){const n=new Date();let j=new Date(n.getFullYear(),5,30);if(n>j)j=new Date(n.getFullYear()+1,5,30);document.getElementById('fJusqua').value=iso(j);toast('Fin d’année scolaire fixée au '+iso(j))}
 function saveEvent(evId){
   const titre=document.getElementById('fTitre').value.trim();if(!titre){toast('Donnez un titre à l\'événement');return}
   const date=document.getElementById('fDate').value;const hDebut=document.getElementById('fHeure').value;let debut=hDebut||'12:00';
@@ -450,12 +460,15 @@ function saveEvent(evId){
   const finEl=document.getElementById('fFin');let fin=null;if(rv==='none'&&finEl&&finEl.value&&finEl.value>date)fin=finEl.value;
   if(!journee){const hf=document.getElementById('fHeureFin').value;if(hf){const jours=fin?Math.max(0,Math.round((dariISO(fin)-dariISO(date))/864e5)):0;let d=hm2mn(hf)-hm2mn(debut)+jours*1440;if(d<=0)d+=1440;duree=d}}
   let rec={type:'none'};
+  window.__pendingFin=null;
+  if(rv!=='none'){const fm=document.getElementById('fFinMode');if(fm){if(fm.value==='date'){const j=(document.getElementById('fJusqua')||{value:''}).value;if(j)window.__pendingFin={jusqua:j}}else if(fm.value==='count'){const c=+((document.getElementById('fCount')||{value:''}).value||0);if(c>1)window.__pendingFin={count:c}}}}
   if(rv==='daily')rec={type:'daily',interval:1};
   else if(rv==='weekly1')rec={type:'weekly',interval:1,wd};
   else if(rv==='weekly2')rec={type:'weekly',interval:2,wd};
   else if(rv==='monthly-date')rec={type:'monthly-date'};
   else if(rv==='monthly-ord')rec={type:'monthly-ord',ord:+(document.getElementById('fOrd')||{value:1}).value,wd};
   else if(rv==='yearly')rec={type:'yearly'};
+  if(window.__pendingFin){Object.assign(rec,window.__pendingFin);window.__pendingFin=null}
   if(evId){const ev=DB.events.find(e=>e.id===evId);Object.assign(ev,{titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec});if(fin)ev.fin=fin;else delete ev.fin;if(journee)ev.journee=1;else delete ev.journee;logAdd('event','✎ '+titre)}
   else{const o={id:uid('e'),titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec};if(fin)o.fin=fin;if(journee)o.journee=1;DB.events.push(o);logAdd('event','＋ '+titre)}
   saveDB();closeModal();render();toast('Événement '+(evId?'modifié':'ajouté')+' ✔')}
