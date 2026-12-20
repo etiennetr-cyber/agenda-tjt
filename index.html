@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.2.1';
+const VERSION='1.2.2';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -814,12 +814,19 @@ async function dbxGet(){
 async function dbxSend(){
  const r=await dbxApi('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/base-agenda-tjt.json',mode:'overwrite',mute:true}),'Content-Type':'application/octet-stream'},body:JSON.stringify(DB)});
  if(!r.ok)throw new Error('envoi refusé ('+r.status+')')}
+async function dbxBackupDated(){
+ const jour=iso(new Date());
+ if(localStorage.getItem('ajtDbxLastBak')===jour)return;
+ try{
+  const r=await dbxApi('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/Sauvegardes/base-'+jour+'.json',mode:'overwrite',mute:true}),'Content-Type':'application/octet-stream'},body:JSON.stringify(DB)});
+  if(r.ok)localStorage.setItem('ajtDbxLastBak',jour)
+ }catch(e){}}
 async function dbxSync(manuel,mode){
  if(!dbxAccess()&&!(dbxRefresh()&&dbxKey())){if(manuel)toast('Connectez Dropbox dans ⚙️ Réglages (bouton 🔐)');return}
  try{
   if(mode!=='push'){const rem=await dbxGet();
    if(rem&&rem.events){DB=mergeBase(rem);saveDB();render()}}
-  if(mode!=='pull')await dbxSend();
+  if(mode!=='pull'){await dbxSend();dbxBackupDated()}
   if(manuel)toast(mode==='push'?'☁️ Base envoyée dans Dropbox':mode==='pull'?'⬇️ Base récupérée et fusionnée':'🔁 Synchro Dropbox effectuée');
  }catch(e){if(manuel)toast('❌ Synchro Dropbox impossible : '+(e.message||e))}}
 async function dbxImportIcs(){
