@@ -150,7 +150,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.4.1';
+const VERSION='1.4.2';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -372,7 +372,7 @@ function eventModal(m,evId,dateCible){
   +'<div class="btns" style="justify-content:flex-start;margin:2px 0 8px"><a class="sec" href="https://cartes.app/#13.19/43.11989/5.94961" target="_blank" rel="noopener">🔍 Chercher sur la carte</a><span style="font-size:.72rem;color:#94a3b8;align-self:center">cartes.app s’ouvre autour de Toulon : cherchez, copiez l’adresse et collez-la dans « Lieu »</span></div>'
   +'<label>Notes</label><textarea id="fNotes" rows="2">'+(ev?esc(ev.notes||''):'')+'</textarea>'
   +'<label>📧 Invitation par mail (optionnel)</label><div class="ligne"><input type="email" id="fMail" placeholder="adresse@exemple.fr" style="flex:1"><button type="button" class="sec" onclick="inviteMail()">📧 Inviter</button></div>'
-  +'<div class="info" style="font-size:.72rem">Prépare un mail d’invitation avec, dans le corps, un lien d’ajout direct à Google Agenda (rappel inclus) ; le fichier .ics téléchargé peut être joint pour les autres calendriers. Un mail ne peut pas recevoir de pièce jointe automatiquement : c’est une limite universelle.</div>'
+  +'<div class="info" style="font-size:.72rem">Télécharge l’invitation calendrier (.ics, avec rappel 1 h) et ouvre un brouillon de mail pré-rempli : joignez le fichier téléchargé, puis envoyez. Un mail ne peut pas recevoir de pièce jointe automatiquement : c’est une limite universelle.</div>'
   +'<div class="info">🎤 Dictée possible : « Dentiste pour Utilisateur 2, mardi 14h, répéter chaque 6 mois » — l\'appli remplit le formulaire, vous confirmez.</div>'
   +(ev&&ev.rec&&ev.rec.type!=='none'?'<div class="info">🔁 <b>Série récurrente</b> démarrée le '+fmtLong(dariISO(ev.date))+(dateCible&&dateCible!==ev.date?' — occurrence ouverte : '+fmtLong(dariISO(dateCible)):'')+'. Modifier (même la date) s\'applique à <b>toute la série</b>.</div>':'')
   +'<div class="btns">'+(ev?'<button class="dang" onclick="supprEvent(\''+ev.id+'\','+(dateCible&&dateCible!==ev.date?'\''+dateCible+'\'':'null')+')">Supprimer</button>':'')+'<button class="sec" onclick="closeModal()">Annuler</button><button class="prim" onclick="saveEvent('+(ev?'\''+ev.id+'\'':'null')+')">'+(ev?'Enregistrer':'Ajouter')+'</button></div>';
@@ -422,11 +422,9 @@ function inviteMail(){
   const nom='invitation-'+t.replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.ics';
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download=nom;a.click();
   const sujet='Invitation : '+t;
-  const dt=journee?date.replace(/-/g,'')+'/'+iso(addDays(dariISO(endDate),1)).replace(/-/g,''):icsDT(date,heure)+'/'+icsDT(endDate,mn2hm(hm2mn(heure)+Math.max(15,Math.round((parseFloat(document.getElementById('fDuree').value)||1)*60))));
-  const lien='https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(t)+'&dates='+dt+(lieu?'&location='+encodeURIComponent(lieu):'')+(notes?'&details='+encodeURIComponent(notes):'');
-  const corps='Bonjour,\n\nTu es invité(e) à : '+t+'\nLe '+fmtLong(dariISO(date))+(journee?' (journée entière)':' à '+heure)+(fin&&fin>date?' → jusqu\'au '+fmtLong(dariISO(fin)):'')+(lieu?'\nLieu : '+lieu:'')+'\n\n👉 Le plus simple : clique sur ce lien, l\'événement s\'ajoute à ton Google Agenda (rappel inclus) :\n'+lien+'\n\nOu ouvre le fichier joint « '+nom+' » (si joint) dans ton calendrier (iPhone, Android, Outlook…).\n\nÀ bientôt !';
+  const corps='Bonjour,\n\nTu es invité(e) à : '+t+'\nLe '+fmtLong(dariISO(date))+(journee?' (journée entière)':' à '+heure)+(fin&&fin>date?' → jusqu\'au '+fmtLong(dariISO(fin)):'')+(lieu?'\nLieu : '+lieu:'')+'\n\nOuvre le fichier joint « '+nom+' » : l\'événement s\'ajoute à ton calendrier (iPhone, Android, Outlook, Thunderbird…) avec un rappel 1 h avant.\n\nÀ bientôt !';
   location.href='mailto:'+(mail?encodeURIComponent(mail)+'?':'?')+'subject='+encodeURIComponent(sujet)+'&body='+encodeURIComponent(corps);
-  toast('📄 Invitation prête : lien Google Agenda inclus dans le mail — le .ics téléchargé est à joindre si besoin')}
+  toast('📄 Invitation '+nom+' téléchargée — joignez-la au brouillon de mail, puis envoyez')}
 function supprEvent(id,dateOcc){const i=DB.events.findIndex(e=>e.id===id);if(i<0)return;
   const ev=DB.events[i];const r=ev.rec||{type:'none'};
   if(r.type!=='none'&&dateOcc&&dateOcc!==ev.date){
