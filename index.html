@@ -74,6 +74,8 @@ main{flex:1;padding:10px;overflow:auto}
 .mday.today{border:2px solid var(--fg)}
 .mday.ferie .n{color:#b91c1c;font-weight:600}
 .mday.vac{background:#fffbeb}
+.longRow{display:grid;gap:2px;margin:-1px 0 3px}
+.longRow>div{padding:0 2px}
 .mev{border-radius:4px;padding:1px 4px;color:#fff;font-size:.63rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:2px;text-shadow:0 1px 2px rgba(0,0,0,.25)}
 .mev.jaune{color:#422006;text-shadow:none}
 .plus{font-size:.62rem;color:#64748b}
@@ -147,7 +149,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.2.6';
+const VERSION='1.3.0';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -214,7 +216,7 @@ function recFin(ev){const r=ev.rec||{type:'none'};if(r.type==='none')return ev.d
   return null}
 function recMatch(ev,d){
   const r=ev.rec||{type:'none'};
-  if(r.type==='none')return iso(d)===ev.date;
+  if(r.type==='none'){if(ev.fin&&ev.fin>ev.date)return iso(d)>=ev.date&&iso(d)<=ev.fin;return iso(d)===ev.date}
   if(iso(d)<ev.date)return false;
   if(r.except&&r.except.indexOf(iso(d))>=0)return false;
   if(r.jusqua&&iso(d)>r.jusqua)return false;
@@ -303,7 +305,11 @@ function renderGrid(n){
     const blocks=evs.map(x=>{const a=DB.agendas.find(a=>a.id===x.ev.agenda)||DB.agendas[0];
       return '<div class="ev'+(a.id==='famille'?' jaune':'')+'" style="top:'+(x.start/60-H0)*PXH+'px;height:'+(x.len/60*PXH-3)+'px;left:'+(3+x.lane*100/maxLane)+'%;width:'+(94/maxLane)+'%;background:'+a.couleur+'" title="'+esc(x.ev.titre)+' · '+recLabel(x.ev.rec)+'" onclick="openModal(\'event\',\''+x.ev.id+'\',\''+iso(d)+'\')"><div class="t">'+(x.ev.priv?'🔒 ':'')+(x.ev.ico||'')+' '+esc(x.ev.titre)+'</div></div>'}).join('');
     return '<div class="col" onclick="if(event.target.className===\'col\'||event.target.style.borderTop)openModal(\'event\',null,\''+iso(d)+'\')" style="min-height:'+( (H1-H0)*PXH+10)+'px">'+slots+blocks+'</div>'}).join('');
-  return head+'<div class="gridBody" style="grid-template-columns:44px repeat('+n+',1fr)"><div class="hours">'+hoursHtml+'</div>'+cols+'</div><div class="legend">Clic sur un créneau vide = nouvel événement pré-daté · clic sur un bloc = modifier · 🎉 jour férié · 🔒 privé (visible seulement de l\'agenda propriétaire)</div>'}
+  const longs=days.map(d=>eventsDu(d).filter(ev=>ev.fin&&ev.fin>ev.date));
+  const anyLong=longs.some(l=>l.length);
+  const longRow=anyLong?'<div class="longRow" style="grid-template-columns:44px repeat('+n+',1fr)"><div></div>'+days.map((d,i)=>'<div>'+longs[i].map(ev=>{const a=DB.agendas.find(x=>x.id===ev.agenda)||DB.agendas[0];const first=iso(d)===ev.date,last=iso(d)===ev.fin;
+    return '<div class="mev" style="background:'+a.couleur+';cursor:pointer" title="'+esc(ev.titre)+' · du '+ev.date+' au '+ev.fin+'" onclick="openModal(\'event\',\''+ev.id+'\',\''+iso(d)+'\')">'+(ev.priv?'🔒 ':'')+(first?'':'◀ ')+esc((ev.ico||'')+' '+ev.titre)+(last?'':' ▶')+'</div>'}).join('')+'</div>').join('')+'</div>':'';
+  return head+longRow+'<div class="gridBody" style="grid-template-columns:44px repeat('+n+',1fr)"><div class="hours">'+hoursHtml+'</div>'+cols+'</div><div class="legend">Clic sur un créneau vide = nouvel événement pré-daté · clic sur un bloc = modifier · ◀ ▶ = événement long (voyage, vacances…) · 🎉 jour férié · 🔒 privé (visible seulement de l\'agenda propriétaire)</div>'}
 
 function renderMois(){
   const y=cur.getFullYear(),m=cur.getMonth();
@@ -350,6 +356,7 @@ function eventModal(m,evId,dateCible){
   const recOpts=recSelectHtml(ev);
   m.innerHTML='<h2>'+(ev?'✎ Modifier l\'événement':'＋ Nouvel événement')+'</h2>'
   +'<label>Titre</label><input type="text" id="fTitre" value="'+(ev?esc(ev.titre):'')+'" placeholder="Dentiste…">'
+  +'<div id="finWrap"'+((ev&&ev.rec&&ev.rec.type!=='none')?' style="display:none"':'')+'><label>Événement long (voyage, vacances…) — se termine le</label><input type="date" id="fFin" value="'+(ev&&ev.fin?ev.fin:date)+'"></div>'
   +'<div class="row"><div><label>Date</label><input type="date" id="fDate" value="'+date+'"></div><div><label>Heure de début</label><input type="time" id="fHeure" value="'+(ev?ev.debut:'14:00')+'"></div><div><label>Durée (h)</label><input type="number" id="fDuree" min="0.25" step="0.25" value="'+((ev?ev.duree:60)/60)+'"></div></div>'
   +'<label>Agenda</label><select id="fAg">'+DB.agendas.map(a=>'<option value="'+a.id+'"'+((ev&&ev.agenda===a.id)||(!ev&&a.id===monAgenda())?' selected':'')+'>'+esc(a.nom)+'</option>').join('')+'</select>'
   +'<label>Récurrence</label><select id="fRep" onchange="repChange()">'+recOpts+'</select>'
@@ -367,7 +374,7 @@ function recSelectHtml(ev){const r=ev?(ev.rec||{type:'none'}):{type:'none'};
   return [['none','Aucune'],['daily','Quotidienne'],['weekly1','Chaque semaine (même jour)'],['weekly2','1 semaine sur 2'],['monthly-date','Chaque mois (même jour du mois)'],['monthly-ord','Chaque mois (le 1er mardi, etc.)'],['yearly','Chaque année']]
     .map(o=>{let sel='';if(o[0]==='none'&&r.type==='none')sel=' selected';if(o[0]==='daily'&&r.type==='daily')sel=' selected';if(o[0]==='weekly1'&&r.type==='weekly'&&r.interval===1)sel=' selected';if(o[0]==='weekly2'&&r.type==='weekly'&&r.interval===2)sel=' selected';if(o[0]==='monthly-date'&&r.type==='monthly-date')sel=' selected';if(o[0]==='monthly-ord'&&r.type==='monthly-ord')sel=' selected';if(o[0]==='yearly'&&r.type==='yearly')sel=' selected';
       return '<option value="'+o[0]+'"'+sel+'>'+o[1]+'</option>'}).join('')}
-function repChange(){const v=document.getElementById('fRep').value;const ex=document.getElementById('repExtra');
+function repChange(){const v=document.getElementById('fRep').value;const ex=document.getElementById('repExtra');const fw=document.getElementById('finWrap');if(fw)fw.style.display=v==='none'?'':'none';
   if(v==='monthly-ord'){const cur=document.getElementById('fDate').value;const wd=(dariISO(cur).getDay()+6)%7;
     ex.innerHTML='<label>Lequel ?</label><select id="fOrd"><option value="1">1er</option><option value="2">2e</option><option value="3">3e</option><option value="4">4e</option><option value="-1">dernier</option></select>'}
   else ex.innerHTML=''}
@@ -379,6 +386,7 @@ function saveEvent(evId){
   const priv=document.getElementById('fVis').value==='1';const rappel=+document.getElementById('fRap').value;
   const lieu=document.getElementById('fLieu').value.trim();const notes=document.getElementById('fNotes').value.trim();
   const rv=document.getElementById('fRep').value;const wd=(dariISO(date).getDay()+6)%7;
+  const finEl=document.getElementById('fFin');let fin=null;if(rv==='none'&&finEl&&finEl.value&&finEl.value>date)fin=finEl.value;
   let rec={type:'none'};
   if(rv==='daily')rec={type:'daily',interval:1};
   else if(rv==='weekly1')rec={type:'weekly',interval:1,wd};
@@ -386,8 +394,8 @@ function saveEvent(evId){
   else if(rv==='monthly-date')rec={type:'monthly-date'};
   else if(rv==='monthly-ord')rec={type:'monthly-ord',ord:+(document.getElementById('fOrd')||{value:1}).value,wd};
   else if(rv==='yearly')rec={type:'yearly'};
-  if(evId){const ev=DB.events.find(e=>e.id===evId);Object.assign(ev,{titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec});logAdd('event','✎ '+titre)}
-  else{DB.events.push({id:uid('e'),titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec});logAdd('event','＋ '+titre)}
+  if(evId){const ev=DB.events.find(e=>e.id===evId);Object.assign(ev,{titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec});if(fin)ev.fin=fin;else delete ev.fin;logAdd('event','✎ '+titre)}
+  else{const o={id:uid('e'),titre,date,debut,duree,agenda,ico,priv,rappel,lieu,notes,rec};if(fin)o.fin=fin;DB.events.push(o);logAdd('event','＋ '+titre)}
   saveDB();closeModal();render();toast('Événement '+(evId?'modifié':'ajouté')+' ✔')}
 function supprEvent(id,dateOcc){const i=DB.events.findIndex(e=>e.id===id);if(i<0)return;
   const ev=DB.events[i];const r=ev.rec||{type:'none'};
@@ -518,8 +526,9 @@ function icsExport(){
   let out='';const agn=DB.agendas.find(a=>a.id===ag);
   DB.events.filter(ev=>(!ag||ev.agenda===ag)&&moiJeVois(ev)).forEach(ev=>{
     if(ev.date>fin)return;
+    const rr=ev.rec||{type:'none'};const endDate=(rr.type==='none'&&ev.fin&&ev.fin>ev.date)?ev.fin:ev.date;
     const end=mn2hm(hm2mn(ev.debut)+ev.duree);
-    out+='BEGIN:VEVENT\r\nUID:'+ev.id+'@agendaTJT\r\nSUMMARY:'+icsEsc((agn&&!ag?agn.nom+' : ':'')+ev.titre)+'\r\nDTSTART:'+icsDT(ev.date,ev.debut)+'\r\nDTEND:'+icsDT(ev.date,end)+'\r\n';
+    out+='BEGIN:VEVENT\r\nUID:'+ev.id+'@agendaTJT\r\nSUMMARY:'+icsEsc((agn&&!ag?agn.nom+' : ':'')+ev.titre)+'\r\nDTSTART:'+icsDT(ev.date,ev.debut)+'\r\nDTEND:'+icsDT(endDate,end)+'\r\n';
     if(ev.lieu)out+='LOCATION:'+icsEsc(ev.lieu)+'\r\n';
     if(ev.notes)out+='DESCRIPTION:'+icsEsc(ev.notes)+'\r\n';
     const r=ev.rec||{type:'none'};
@@ -825,7 +834,8 @@ function icsAbonnement(){
   let out='';
   DB.events.filter(ev=>!ev.priv).forEach(ev=>{
     const end=mn2hm(hm2mn(ev.debut)+ev.duree);
-    out+='BEGIN:VEVENT\r\nUID:'+ev.id+'@agendaTJT\r\nSUMMARY:'+icsEsc(ev.titre)+'\r\nDTSTART:'+icsDT(ev.date,ev.debut)+'\r\nDTEND:'+icsDT(ev.date,end)+'\r\n';
+    const rr=ev.rec||{type:'none'};const endDate=(rr.type==='none'&&ev.fin&&ev.fin>ev.date)?ev.fin:ev.date;
+    out+='BEGIN:VEVENT\r\nUID:'+ev.id+'@agendaTJT\r\nSUMMARY:'+icsEsc(ev.titre)+'\r\nDTSTART:'+icsDT(ev.date,ev.debut)+'\r\nDTEND:'+icsDT(endDate,end)+'\r\n';
     if(ev.lieu)out+='LOCATION:'+icsEsc(ev.lieu)+'\r\n';
     if(ev.notes)out+='DESCRIPTION:'+icsEsc(ev.notes)+'\r\n';
     const r=ev.rec||{type:'none'};
