@@ -725,3 +725,88 @@ function scanRappels(){
       if(h<=maintenantMin&&h+ev.rappel>=maintenantMin-60&&!DB.notified[ev.id+auj]){
         DB.notified[ev.id+auj]=1;saveDB();
         toast('🔔 Rappel : '+ev.titre+' à '+ev.debut+(ev.lieu?' — '+ev.lieu:''));
+        try{if(typeof Notification!=="undefined"&&Notification.permission==='granted')new Notification('📅 '+ev.titre,{body:ev.debut+(ev.lieu?' · '+ev.lieu:'')})}catch(e){}}}})
+}
+
+/* ================= Synchro serveur perso (v1.2) =================
+   Coffre JSON sur votre hébergement (agenda-tjt-sync.php), protégé
+   par code secret. Fusion par identifiant : l'élément le plus récent
+   gagne ; les suppressions voyagent via DB.tomb (horodatage). */
+function mergeBase(r){
+  const tomb=Object.assign({},(r&&r.tomb)||{},DB.tomb||{});
+  const pick=(a,b)=>{if(!a&&!b)return null;if(a&&!b)return a;if(!a&&b)return b;return (a.modifieLe||'')>=(b.modifieLe||'')?a:b};
+  const mergeArr=(loc,rem)=>{const m={};(loc||[]).forEach(x=>m[x.id]=x);(rem||[]).forEach(x=>{const c=m[x.id];m[x.id]=pick(c,x)||x});return Object.values(m).filter(x=>{const tb=tomb[x.id];return !(tb&&tb>=(x.modifieLe||''))})};
+  const src=((r&&r.modifieLe)||'')>(DB.modifieLe||'')?r:DB;
+  const ev=mergeArr(DB.events,r?r.events:[]),tk=mergeArr(DB.tasks,r?r.tasks:[]);
+  const logK={};[].concat((r&&r.log)||[],DB.log||[]).forEach(l=>{logK[l.quand+'|'+l.qui+'|'+l.detail]=l});
+  const log=Object.values(logK).sort((a,b)=>b.quand.localeCompare(a.quand)).slice(0,200);
+  const not=Object.assign({},(r&&r.notified)||{},DB.notified||{});
+  return {version:VERSION,users:(src.users||DB.users).slice(),agendas:(src.agendas||DB.agendas).slice(),events:ev,tasks:tk,log,notified:not,affichage:(src&&src.affichage)||DB.affichage||{},rappelDef:(src&&src.rappelDef!=null)?src.rappelDef:DB.rappelDef,vacances:(src&&src.vacances)||DB.vacances||[],tomb,dbx:DB.dbx};
+}
+/* --- Accès Dropbox (jeton par appareil, jamais dans la base ni sur GitHub) --- */
+function dbxToken(){return localStorage.getItem('ajtDbxToken')||''}
+function dbxTest(){const t=dbxToken();if(!t){toast('Collez d’abord le jeton Dropbox');return}
+ fetch('https://api.dropboxapi.com/2/users/get_current_account',{method:'POST',headers:{Authorization:'Bearer '+t}})
+ .then(r=>{if(!r.ok)throw new Error('jeton refusé ('+r.status+')');return r.json()})
+ .then(j=>toast('✅ Dropbox connecté : '+(j.email||'compte OK')))
+ .catch(e=>toast('❌ '+e.message))}
+function dbxChemin(){return (DB.dbx&&DB.dbx.dossier)||'/AgendaTJT'}
+async function dbxGet(){const t=dbxToken();
+ const r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+t,'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/base-agenda-tjt.json'})}});
+ if(r.status===409)return null;
+ if(!r.ok)throw new Error('erreur '+r.status);
+ const txt=await r.text();return txt?JSON.parse(txt):null}
+async function dbxSend(){const t=dbxToken();
+ const r=await fetch('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{Authorization:'Bearer '+t,'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/base-agenda-tjt.json',mode:'overwrite',mute:true}),'Content-Type':'application/octet-stream'},body:JSON.stringify(DB)});
+ if(!r.ok)throw new Error('envoi refusé ('+r.status+')')}
+async function dbxSync(manuel,mode){const t=dbxToken();
+ if(!t){if(manuel)toast('Collez d’abord le jeton Dropbox dans Réglages');return}
+ try{
+  if(mode!=='push'){const rem=await dbxGet();
+   if(rem&&rem.events){DB=mergeBase(rem);saveDB();render()}}
+  if(mode!=='pull')await dbxSend();
+  if(manuel)toast(mode==='push'?'☁️ Base envoyée dans Dropbox':mode==='pull'?'⬇️ Base récupérée et fusionnée':'🔁 Synchro Dropbox effectuée');
+ }catch(e){if(manuel)toast('❌ Synchro Dropbox impossible : '+(e.message||e))}}
+async function dbxImportIcs(){const t=dbxToken();
+ if(!t){toast('Collez d’abord le jeton Dropbox dans Réglages');return}
+ try{
+  const r=await fetch('https://api.dropboxapi.com/2/files/list_folder',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Imports',recursive:false})});
+  if(!r.ok){if(r.status===409)throw new Error('dossier « Imports » introuvable dans Dropbox — créez-le puis déposez-y les .ics');throw new Error('erreur '+r.status)}
+  const j=await r.json();
+  const fichiers=(j.entries||[]).filter(e=>e['.tag']==='file'&&/\.ics$/i.test(e.name));
+  if(!fichiers.length){toast('Aucun fichier .ics dans '+dbxChemin()+'/Imports');return}
+  const lots=[];
+  for(const f of fichiers){
+   const r2=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+t,'Dropbox-API-Arg':JSON.stringify({path:f.path_lower})}});
+   if(!r2.ok)continue;
+   const txt=await r2.text();const x=icsExtract(txt);
+   if(x.events.length)lots.push({nom:(x.calName||f.name.replace(/\.ics$/i,'')),events:x.events})}
+  if(!lots.length){toast('Aucun événement trouvé dans les .ics du dossier');return}
+  icsImportUi(lots);
+ }catch(e){toast('❌ Import Dropbox : '+(e.message||e))}}
+setInterval(function(){try{const S=DB&&DB.dbx;if(S&&S.auto&&dbxToken())dbxSync(false,'both')}catch(e){}},60000);
+setTimeout(function(){try{const S=DB&&DB.dbx;if(S&&S.auto&&dbxToken())dbxSync(false,'both')}catch(e){}},4000);
+
+setInterval(scanRappels,60000);
+
+/* ================= Recherche ================= */
+function doSearch(q){clearTimeout(searchTimer);if(!q){return}
+  searchTimer=setTimeout(()=>{const t=norm(q);
+    const evs=DB.events.filter(ev=>moiJeVois(ev)&&(norm(ev.titre+' '+(ev.lieu||'')+' '+(ev.notes||'')).indexOf(t)>=0)).slice(0,10);
+    const tks=DB.tasks.filter(x=>norm(x.titre).indexOf(t)>=0).slice(0,5);
+    if(!evs.length&&!tks.length){toast('Aucun résultat pour « '+q+' »');return}
+    openModal('search');
+    document.getElementById('modal').innerHTML='<h2>🔍 Résultats « '+esc(q)+' »</h2>'
+    +evs.map(ev=>{const a=DB.agendas.find(a=>a.id===ev.agenda)||DB.agendas[0];return '<div class="ligne" style="cursor:pointer" onclick="cur=dariISO(\''+ev.date+'\');setView(\'jour\');closeModal()"><span class="dot" style="background:'+a.couleur+'"></span><span style="flex:1">'+esc(ev.titre)+'<br><span style="font-size:.72rem;color:#64748b">'+fmtCourt(dariISO(ev.date))+' '+ev.debut+' · '+esc(a.nom)+(ev.priv?' · 🔒 privé':'')+'</span></span></div>'}).join('')
+    +tks.map(x=>'<div class="ligne"><span style="flex:1">✅ '+esc(x.titre)+'</span></div>').join('')
+    +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'},350)}
+
+/* ================= Toast ================= */
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display='none'},4200)}
+
+/* ================= Démarrage ================= */
+loadDB();renderPin();
+if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+</script>
+</body>
+</html>
