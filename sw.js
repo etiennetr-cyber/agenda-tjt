@@ -1,5 +1,5 @@
 /* Service worker Agenda TJT : cache local pour un usage hors ligne (PWA) */
-const CACHE = 'agenda-tjt-v1.6.0';
+const CACHE = 'agenda-tjt-v1.7.0';
 const FICHIERS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-180.png'];
 
 self.addEventListener('install', e => {

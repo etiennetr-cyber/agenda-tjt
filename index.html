@@ -151,7 +151,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.6.0';
+const VERSION='1.7.0';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -914,6 +914,7 @@ async function dbxSync(manuel,mode){
  try{
   if(mode!=='push'){const rem=await dbxGet();
    if(rem&&rem.events){DB=mergeBase(rem);saveDB();render()}}
+  await dbxImportImmo(manuel);
   if(mode!=='pull'){await dbxSend();dbxBackupDated();dbxPubAbonnement()}
   if(manuel)toast(mode==='push'?'☁️ Base envoyée dans Dropbox':mode==='pull'?'⬇️ Base récupérée et fusionnée':'🔁 Synchro Dropbox effectuée');
  }catch(e){if(manuel)toast('❌ Synchro Dropbox impossible : '+(e.message||e))}}
@@ -934,6 +935,36 @@ async function dbxImportIcs(){
   if(!lots.length){toast('Aucun événement trouvé dans les .ics du dossier');return}
   icsImportUi(lots);
  }catch(e){toast('❌ Import Dropbox : '+(e.message||e))}}
+async function dbxImportImmo(manuel){
+ try{
+  const r=await dbxApi('https://api.dropboxapi.com/2/files/list_folder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Imports',recursive:false})});
+  if(!r.ok){if(manuel&&r.status===409)toast('Dossier « Imports » introuvable dans Dropbox');return}
+  const j=await r.json();
+  const fichiers=(j.entries||[]).filter(e=>e['.tag']==='file'&&/^rdv-immo-/i.test(e.name)&&/\.ics$/i.test(e.name));
+  if(!fichiers.length){if(manuel)toast('Aucun rendez-vous immo en attente');return}
+  const ag=DB.agendas.find(a=>a.id==='immo')||DB.agendas.find(a=>!a.proprio)||DB.agendas[0];
+  const existants=new Set(DB.events.map(e=>e.uid).filter(Boolean));
+  let total=0,ignores=0;
+  for(const f of fichiers){
+   const r2=await dbxApi('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:f.path_lower})}});
+   if(!r2.ok)continue;
+   const txt=await r2.text();
+   const x=icsExtract(txt);
+   const journee=/DTSTART[^:\r\n]*VALUE=DATE/i.test(txt);
+   const md=(txt.match(/DTEND[^:\r\n]*VALUE=DATE:(\d{4})(\d{2})(\d{2})/)||[]);
+   let fin=null;
+   if(md.length===4){const d1=new Date(+md[1],+md[2]-1,+md[3]);d1.setDate(d1.getDate()-1);fin=iso(d1)}
+   x.events.forEach(ev=>{
+    ev.agenda=ag.id;
+    if(journee){ev.journee=1;ev.debut='';ev.duree=0;if(fin&&fin>ev.date)ev.fin=fin}
+    if(ev.uid&&existants.has(ev.uid)){ignores++;return}
+    if(ev.uid)existants.add(ev.uid);
+    DB.events.push(ev);total++});
+   try{await dbxApi('https://api.dropboxapi.com/2/files/delete_v2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:f.path_lower})})}catch(e){}
+  }
+  if(total){logAdd('event','📥 import immo : '+total+' événement(s)'+(ignores?', '+ignores+' doublon(s) ignoré(s)':''));saveDB();render();toast('📅 '+total+' rendez-vous immo importé(s) — agenda « '+ag.nom+' »')}
+  else if(manuel)toast('Rien de nouveau côté immo'+(ignores?' ('+ignores+' doublon(s) déjà importé(s))':''))
+ }catch(e){if(manuel)toast('❌ Import immo : '+(e.message||e))}}
 setInterval(function(){try{const S=DB&&DB.dbx;if(S&&S.auto&&(dbxAccess()||dbxRefresh()))dbxSync(false,'both')}catch(e){}},60000);
 setTimeout(function(){try{const S=DB&&DB.dbx;if(S&&S.auto&&(dbxAccess()||dbxRefresh()))dbxSync(false,'both')}catch(e){}},4000);
 
