@@ -147,7 +147,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.2.5';
+const VERSION='1.2.6';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -844,7 +844,7 @@ function icsAbonnement(){
 async function dbxPubAbonnement(force){
  if(!force&&+localStorage.getItem('ajtAbSpub')>Date.now()-600000)return;
  try{
-  const r=await dbxApi('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/abonnement/agenda-tjt.ics',mode:'overwrite',mute:true}),'Content-Type':'text/calendar'},body:icsAbonnement()});
+  const r=await dbxApi('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/abonnement/agenda-tjt.ics',mode:'overwrite',mute:true}),'Content-Type':'application/octet-stream'},body:icsAbonnement()});
   if(r.ok){localStorage.setItem('ajtAbSpub',String(Date.now()));toast('📅 Abonnement publié : '+dbxChemin()+'/abonnement/agenda-tjt.ics')}
   else{const d=await r.text().catch(()=>'');toast('❌ Publication abonnement ('+r.status+') : '+d.slice(0,140))}
  }catch(e){toast('❌ Publication abonnement : '+(e.message||e))}}
