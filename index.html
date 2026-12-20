@@ -50,7 +50,7 @@ aside h3{font-size:.7rem;text-transform:uppercase;color:#64748b;margin:14px 0 6p
 .dot{width:11px;height:11px;border-radius:3px;flex-shrink:0}
 .agLine.off{opacity:.4}
 .task{display:flex;gap:8px;align-items:flex-start;padding:6px 4px;font-size:.83rem;border-bottom:1px dashed #e2e8f0}
-.task input{width:auto;margin-top:3px}
+.task input[type=checkbox]{margin-top:3px}
 .task.done label{text-decoration:line-through;color:#94a3b8}
 .hist{font-size:.73rem;color:#64748b;border-left:2px solid #e2e8f0;padding-left:10px;margin-top:8px}
 .hist .h{display:flex;justify-content:space-between;gap:6px;padding:2px 0}
@@ -151,7 +151,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.5.0';
+const VERSION='1.6.0';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -282,9 +282,9 @@ function render(){
   const tk=tasksHtml();
   document.getElementById('tasksSide').innerHTML=tk.tasks;
   document.getElementById('histSide').innerHTML=tk.hist;
-  document.getElementById('tBadge').textContent=DB.tasks.length||'';
+  document.getElementById('tBadge').textContent=DB.tasks.filter(t=>!t.fait).length||'';
   const auj=new Date();const nf=estFerie(auj)?' · jour férié':'';
-  document.getElementById('bandeau').innerHTML='📍 <b>Aujourd\'hui, '+fmtLong(auj)+nf+'</b> · '+nbJour(auj)+' événement(s) · '+DB.tasks.length+' pense-bête(s) à faire'+(estVacances(auj)?' · 🏖 vacances scolaires':'');
+  document.getElementById('bandeau').innerHTML='📍 <b>Aujourd\'hui, '+fmtLong(auj)+nf+'</b> · '+nbJour(auj)+' événement(s) · '+DB.tasks.filter(t=>!t.fait).length+' pense-bête(s) à faire'+(estVacances(auj)?' · 🏖 vacances scolaires':'');
   const v=document.getElementById('view');
   if(view==='mois'){v.innerHTML=renderMois()}else{v.innerHTML=renderGrid(view==='jour'?1:(view==='3j'?3:7))}
   majLabel()}
@@ -337,12 +337,22 @@ function aujourdhui(){cur=new Date();render()}
 function setView(v){view=v;document.querySelectorAll('.vbtn').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(view!=='mois'&&view!=='jour'){}render()}
 
 /* ================= Tâches / pense-bêtes ================= */
-function tasksHtml(){const t=DB.tasks.map(t=>'<div class="task'+(t.fait?' done':'')+'"><input type="checkbox" '+(t.fait?'checked':'')+' onchange="doneTask(\''+t.id+'\')"><label>'+esc(t.titre)+'</label></div>').join('')||'<div style="font-size:.78rem;color:#94a3b8">Aucun pense-bête 🎉</div>';
+function tasksHtml(){const auj=iso(new Date());
+  const act=DB.tasks.filter(t=>!t.fait);
+  const don=DB.tasks.filter(t=>t.fait);
+  const t=act.map(t=>'<div class="task"><input type="checkbox" onchange="doneTask(\''+t.id+'\')"><input value="'+esc(t.titre)+'" style="flex:1;min-width:0;border:0;background:transparent;font-size:.85rem" onchange="editTask(\''+t.id+'\',\'titre\',this.value)"><input type="date" value="'+(t.eche||'')+'" title="Échéance (optionnel)" style="width:135px" onchange="editTask(\''+t.id+'\',\'eche\',this.value)">'+(t.eche&&t.eche<auj?'<span style="color:#dc2626;font-size:.68rem;align-self:center;white-space:nowrap">en retard</span>':'')+'</div>').join('')||'<div style="font-size:.78rem;color:#94a3b8">Aucun pense-bête 🎉</div>';
+  const d=don.map(t=>'<div class="task done"><input type="checkbox" checked onchange="doneTask(\''+t.id+'\')"><span style="text-decoration:line-through;color:#94a3b8;flex:1">'+esc(t.titre)+(t.eche?' <span style="font-size:.68rem">(échéance '+t.eche+')</span>':'')+'</span><button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:.7rem" onclick="delTask(\''+t.id+'\')">🗑</button></div>').join('');
   const h=DB.log.filter(l=>l.action==='tache').slice(0,8).map(l=>'<div class="h"><s>'+esc(l.detail)+'</s><span>'+l.quand.slice(11,16)+'</span></div>').join('');
-  return {tasks:t,hist:h}}
-function doneTask(id){const t=DB.tasks.find(x=>x.id===id);if(!t)return;t.fait=!t.fait;
-  if(t.fait){DB.tasks=DB.tasks.filter(x=>x.id!==id);logAdd('tache','✓ '+t.titre);toast('Tâche terminée, mise à l\'historique horodaté')}
+  return {tasks:t,done:d,hist:h}}
+function doneTask(id){const t=DB.tasks.find(x=>x.id===id);if(!t)return;t.fait=t.fait?0:1;
+  if(t.fait){logAdd('tache','✓ '+t.titre);toast('Tâche terminée ✔ — décoche-la pour la réactiver')}
+  else{logAdd('tache','↩ '+t.titre+' réactivé');toast('Tâche réactivée ↩')}
   saveDB();render();if(openKind==='tasks')openModal('tasks')}
+function editTask(id,champ,val){const t=DB.tasks.find(x=>x.id===id);if(!t)return;
+  if(champ==='titre'){const v=val.trim();if(v)t.titre=v}
+  else{if(val)t.eche=val;else delete t.eche}
+  saveDB();render();if(openKind==='tasks')openModal('tasks')}
+function delTask(id){const t=DB.tasks.find(x=>x.id===id);DB.tasks=DB.tasks.filter(x=>x.id!==id);if(t)logAdd('tache','🗑 '+t.titre+' supprimé');saveDB();render();openModal('tasks')}
 
 /* ================= Modales ================= */
 function closeModal(){document.getElementById('modalBk').classList.remove('on');openKind=null}
@@ -350,14 +360,15 @@ function openModal(kind,evId,dateCible){
   openKind=kind;const m=document.getElementById('modal');
   if(kind==='event'){eventModal(m,evId,dateCible)}
   else if(kind==='tasks'){const tk=tasksHtml();
-    m.innerHTML='<h2>✅ Pense-bêtes (tâches sans date)</h2><p style="font-size:.78rem;color:#64748b">Pas de date, comme des notes. Cocher = barré + historique horodaté en dessous.</p>'
-    +'<div class="ligne" style="margin-top:8px"><input id="newTask" placeholder="Nouveau pense-bête (ou 🎤 dicter puis coller ici)"><button class="icoBtn prim" onclick="addTask()">＋</button></div>'
-    +tk.tasks+'<h3 style="font-size:.72rem;color:#64748b;margin:14px 0 4px">Historique (terminées, horodatées)</h3><div class="hist">'+(tk.hist||'—')+'</div>'
+    m.innerHTML='<h2>✅ Pense-bêtes</h2><p style="font-size:.78rem;color:#64748b">Cocher = terminé ; décocher = réactiver. Le titre et l’échéance se modifient directement dans la liste.</p>'
+    +'<div class="ligne" style="margin-top:8px"><input id="newTask" placeholder="Nouveau pense-bête (ou 🎤 dicter puis coller ici)" style="flex:1"><input type="date" id="newTaskDate" title="Échéance (optionnel)" style="width:140px"><button class="icoBtn prim" onclick="addTask()">＋</button></div>'
+    +tk.tasks+(tk.done?'<h3 style="font-size:.72rem;color:#64748b;margin:14px 0 4px">Terminées — décocher pour réactiver</h3>'+tk.done:'')
+    +'<h3 style="font-size:.72rem;color:#64748b;margin:14px 0 4px">Historique (200 dernières actions, horodatées)</h3><div class="hist">'+(tk.hist||'—')+'</div>'
     +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'}
   else if(kind==='voice'){voiceModal(m)}
   else if(kind==='reglages'){reglagesModal(m)}
   document.getElementById('modalBk').classList.add('on')}
-function addTask(){const f=document.getElementById('newTask');const t=f.value.trim();if(!t)return;DB.tasks.push({id:uid('t'),titre:t,fait:0});saveDB();f.value='';render();openModal('tasks')}
+function addTask(){const f=document.getElementById('newTask');const t=f.value.trim();if(!t)return;const d=document.getElementById('newTaskDate');const o={id:uid('t'),titre:t,fait:0};if(d&&d.value)o.eche=d.value;DB.tasks.push(o);saveDB();f.value='';if(d)d.value='';render();openModal('tasks')}
 
 /* --- formulaire événement --- */
 function eventModal(m,evId,dateCible){
