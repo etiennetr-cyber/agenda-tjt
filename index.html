@@ -340,18 +340,25 @@ function setView(v){view=v;document.querySelectorAll('.vbtn').forEach(b=>b.class
 function tasksHtml(){const auj=iso(new Date());
   const act=DB.tasks.filter(t=>!t.fait);
   const don=DB.tasks.filter(t=>t.fait);
-  const t=act.map(t=>'<div class="task"><input type="checkbox" onchange="doneTask(\''+t.id+'\')"><input value="'+esc(t.titre)+'" style="flex:1;min-width:0;border:0;background:transparent;font-size:.85rem" onchange="editTask(\''+t.id+'\',\'titre\',this.value)"><input type="date" value="'+(t.eche||'')+'" title="Échéance (optionnel)" style="width:135px" onchange="editTask(\''+t.id+'\',\'eche\',this.value)">'+(t.eche&&t.eche<auj?'<span style="color:#dc2626;font-size:.68rem;align-self:center;white-space:nowrap">en retard</span>':'')+'</div>').join('')||'<div style="font-size:.78rem;color:#94a3b8">Aucun pense-bête 🎉</div>';
-  const d=don.map(t=>'<div class="task done"><input type="checkbox" checked onchange="doneTask(\''+t.id+'\')"><span style="text-decoration:line-through;color:#94a3b8;flex:1">'+esc(t.titre)+(t.eche?' <span style="font-size:.68rem">(échéance '+t.eche+')</span>':'')+'</span><button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:.7rem" onclick="delTask(\''+t.id+'\')">🗑</button></div>').join('');
+  const ligne=t=>'<div class="task"><input type="checkbox" onchange="doneTask(\''+t.id+'\')"><span style="flex:1;min-width:0;overflow-wrap:anywhere">'+esc(t.titre)+(t.eche?'<br><span style="font-size:.7rem;color:'+(t.eche<auj?'#dc2626':'#64748b')+'">📅 '+(t.eche<auj?'en retard — échéance ':'échéance ')+esc(t.eche)+'</span>':'')+'</span><button class="icoBtn" style="padding:2px 6px;font-size:.75rem" title="Modifier" onclick="startEditTask(\''+t.id+'\')">✎</button></div>';
+  const t=act.map(t=>t.id===editTaskId
+    ?'<div class="task" style="flex-direction:column;align-items:stretch;gap:6px"><input id="edTitre" value="'+esc(t.titre)+'" style="flex:1"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="date" id="edDate" value="'+esc(t.eche||'')+'" title="Échéance (optionnelle)" style="width:150px"><button class="icoBtn prim" style="padding:2px 8px" onclick="saveEditTask(\''+t.id+'\')">✓</button><button class="icoBtn" style="padding:2px 8px" onclick="cancelEditTask()">✕</button></div></div>'
+    :ligne(t)).join('')||'<div style="font-size:.78rem;color:#94a3b8">Aucun pense-bête 🎉</div>';
+  const d=don.map(t=>'<div class="task"><input type="checkbox" checked onchange="doneTask(\''+t.id+'\')"><span style="text-decoration:line-through;color:#94a3b8;flex:1;min-width:0;overflow-wrap:anywhere">'+esc(t.titre)+'</span><button class="icoBtn" style="padding:2px 6px;font-size:.75rem" title="Supprimer" onclick="delTask(\''+t.id+'\')">🗑</button></div>').join('');
   const h=DB.log.filter(l=>l.action==='tache').slice(0,8).map(l=>'<div class="h"><s>'+esc(l.detail)+'</s><span>'+l.quand.slice(11,16)+'</span></div>').join('');
   return {tasks:t,done:d,hist:h}}
 function doneTask(id){const t=DB.tasks.find(x=>x.id===id);if(!t)return;t.fait=t.fait?0:1;
   if(t.fait){logAdd('tache','✓ '+t.titre);toast('Tâche terminée ✔ — décoche-la pour la réactiver')}
   else{logAdd('tache','↩ '+t.titre+' réactivé');toast('Tâche réactivée ↩')}
-  saveDB();render();if(openKind==='tasks')openModal('tasks')}
-function editTask(id,champ,val){const t=DB.tasks.find(x=>x.id===id);if(!t)return;
-  if(champ==='titre'){const v=val.trim();if(v)t.titre=v}
-  else{if(val)t.eche=val;else delete t.eche}
-  saveDB();render();if(openKind==='tasks')openModal('tasks')}
+  editTaskId=null;saveDB();render();if(openKind==='tasks')openModal('tasks')}
+let editTaskId=null;
+function startEditTask(id){editTaskId=id;if(openKind==='tasks')openModal('tasks');else render();setTimeout(()=>{const e=document.getElementById('edTitre');if(e){e.focus();e.select()}},50)}
+function cancelEditTask(){editTaskId=null;if(openKind==='tasks')openModal('tasks');else render()}
+function saveEditTask(id){const t=DB.tasks.find(x=>x.id===id);if(!t)return;
+  const ti=document.getElementById('edTitre'),da=document.getElementById('edDate');
+  if(ti){const v=ti.value.trim();if(v)t.titre=v}
+  if(da){if(da.value)t.eche=da.value;else delete t.eche}
+  editTaskId=null;saveDB();render();if(openKind==='tasks')openModal('tasks');toast('Pense-bête modifié ✔')}
 function delTask(id){const t=DB.tasks.find(x=>x.id===id);DB.tasks=DB.tasks.filter(x=>x.id!==id);if(t)logAdd('tache','🗑 '+t.titre+' supprimé');saveDB();render();openModal('tasks')}
 
 /* ================= Modales ================= */
@@ -360,15 +367,15 @@ function openModal(kind,evId,dateCible){
   openKind=kind;const m=document.getElementById('modal');
   if(kind==='event'){eventModal(m,evId,dateCible)}
   else if(kind==='tasks'){const tk=tasksHtml();
-    m.innerHTML='<h2>✅ Pense-bêtes</h2><p style="font-size:.78rem;color:#64748b">Cocher = terminé ; décocher = réactiver. Le titre et l’échéance se modifient directement dans la liste.</p>'
-    +'<div class="ligne" style="margin-top:8px"><input id="newTask" placeholder="Nouveau pense-bête (ou 🎤 dicter puis coller ici)" style="flex:1"><input type="date" id="newTaskDate" title="Échéance (optionnel)" style="width:140px"><button class="icoBtn prim" onclick="addTask()">＋</button></div>'
+    m.innerHTML='<h2>✅ Pense-bêtes</h2><p style="font-size:.78rem;color:#64748b">Cocher = terminé (la tâche passe dans « Terminées » ci-dessous) ; décocher = retour dans la liste à faire. ✎ = modifier le texte ou la date.</p>'
+    +'<div class="ligne" style="margin-top:8px"><input id="newTask" placeholder="Nouveau pense-bête (ou 🎤 dicter puis coller ici)" style="flex:1"><button class="icoBtn prim" onclick="addTask()">＋</button></div>'
     +tk.tasks+(tk.done?'<h3 style="font-size:.72rem;color:#64748b;margin:14px 0 4px">Terminées — décocher pour réactiver</h3>'+tk.done:'')
     +'<h3 style="font-size:.72rem;color:#64748b;margin:14px 0 4px">Historique (200 dernières actions, horodatées)</h3><div class="hist">'+(tk.hist||'—')+'</div>'
     +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'}
   else if(kind==='voice'){voiceModal(m)}
   else if(kind==='reglages'){reglagesModal(m)}
   document.getElementById('modalBk').classList.add('on')}
-function addTask(){const f=document.getElementById('newTask');const t=f.value.trim();if(!t)return;const d=document.getElementById('newTaskDate');const o={id:uid('t'),titre:t,fait:0};if(d&&d.value)o.eche=d.value;DB.tasks.push(o);saveDB();f.value='';if(d)d.value='';render();openModal('tasks')}
+function addTask(){const f=document.getElementById('newTask');const t=f.value.trim();if(!t)return;DB.tasks.push({id:uid('t'),titre:t,fait:0});saveDB();f.value='';render();openModal('tasks')}
 
 /* --- formulaire événement --- */
 function eventModal(m,evId,dateCible){
@@ -544,9 +551,9 @@ function reglagesModal(m){
   +'<div class="info" style="font-size:.75rem">Connexion durable : indiquez la App key de votre appli Dropbox puis « 🔐 Se connecter » (une fois par appareil) — l’appli renouvelle ensuite son jeton toute seule, plus rien à refaire. Le champ « jeton permanent » ne sert que si votre appli Dropbox le propose encore.</div>'
   +'<div class="ligne"><input id="dbxKey" placeholder="App key (appli Dropbox)" value="'+esc(dbxKey())+'" style="flex:1" onchange="DB.dbx.key=this.value.trim();localStorage.setItem(\'ajtDbxKey\',DB.dbx.key);saveDB()"><input id="dbxTok" type="password" placeholder="jeton permanent (optionnel)" value="'+esc(dbxManuel())+'" style="flex:1" onchange="localStorage.setItem(\'ajtDbxToken\',this.value.trim());saveDB();toast(\'Jeton enregistré\')"></div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxConnect()">🔐 Se connecter à Dropbox</button><button class="sec" onclick="dbxTest()">🔌 Tester</button><button class="sec" onclick="dbxSync(true,\'both\')">🔁 Synchroniser maintenant</button><button class="sec" onclick="dbxPubAbonnement(true)">📅 Publier l’abonnement</button><button class="sec" onclick="DB.dbx.auto=DB.dbx.auto?0:1;saveDB();openModal(\'reglages\')">⏱ Auto : '+(DB.dbx.auto?'activée':'désactivée')+'</button></div>'
-  +'<div class="info" style="font-size:.75rem">Connexion : <b>'+(dbxManuel()?'jeton permanent (pas de renouvellement)':(dbxAccess()||dbxRefresh()?'✅ connectée — renouvellement automatique':'non connectée'))+'</b></div>'+'<div class="ligne" style="margin-top:6px;align-items:center"><span style="font-size:.8rem">🗂 Sauvegardes quotidiennes conservées</span><input type="number" min="1" max="365" value="'+((DB.dbx&&DB.dbx.maxBak!=null)?DB.dbx.maxBak:30)+'" style="width:70px" onchange="DB.dbx.maxBak=Math.max(1,Math.min(365,parseInt(this.value)||30));saveDB();toast(\'Limite : \'+DB.dbx.maxBak+\' sauvegardes — les plus anciennes seront supprimées à la prochaine sauvegarde quotidienne\')"></div>'
+  +'<div class="info" style="font-size:.75rem">Connexion : <b>'+(dbxManuel()?'jeton permanent (pas de renouvellement)':(dbxAccess()||dbxRefresh()?'✅ connectée — renouvellement automatique':'non connectée'))+'</b></div>'
   +'<div class="secTitle" style="border:0;margin:12px 0 4px">📥 Passerelle .ics Dropbox</div>'
-  +'<div class="info" style="font-size:.75rem">Sauvegarde quotidienne automatique (1 max par jour) dans « '+esc(dbxChemin())+'/Sauvegardes » — au-delà de la limite choisie, les plus anciennes sont supprimées. Déposez des fichiers .ics (exports Google, calendriers reçus) dans le dossier Dropbox « '+esc(dbxChemin())+'/Imports » puis cliquez : ils sont importés ici avec le choix de l’agenda de destination, les doublons sont ignorés.</div>'
+  +'<div class="info" style="font-size:.75rem">Déposez des fichiers .ics (exports Google, calendriers reçus) dans le dossier Dropbox « '+esc(dbxChemin())+'/Imports » puis cliquez : ils sont importés ici avec le choix de l’agenda de destination, les doublons sont ignorés.</div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxImportIcs()">📥 Importer les .ics du dossier Dropbox</button></div>'
   +'<div class="info" style="font-size:.75rem">Fusion intelligente : l’élément le plus récent gagne (événements, pense-bêtes), les suppressions sont propagées. 💾 Exporter la base reste la sauvegarde de référence.</div>'
   +'<div class="secTitle">🎓 Divers</div><div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="demoData()">🎬 Charger la base de démonstration</button><button class="sec" onclick="nettoiePasses()">🧹 Supprimer les événements passés</button><button class="dang" onclick="resetData()">♻️ Tout effacer (événements + pense-bêtes)</button></div>'
@@ -877,18 +884,7 @@ async function dbxBackupDated(){
  if(localStorage.getItem('ajtDbxLastBak')===jour)return;
  try{
   const r=await dbxApi('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/Sauvegardes/base-'+jour+'.json',mode:'overwrite',mute:true}),'Content-Type':'application/octet-stream'},body:JSON.stringify(DB)});
-  if(r.ok){localStorage.setItem('ajtDbxLastBak',jour);dbxPurgeBak()}
- }catch(e){}}
-async function dbxPurgeBak(){
- try{
-  const max=Math.max(1,Math.min(365,Number((DB.dbx&&DB.dbx.maxBak!=null)?DB.dbx.maxBak:30)||30));
-  const r=await dbxApi('https://api.dropboxapi.com/2/files/list_folder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Sauvegardes',recursive:false})});
-  if(!r.ok)return;
-  const j=await r.json();
-  let fl=(j.entries||[]).filter(f=>f['.tag']==='file'&&/^base-.*\.json$/.test(f.name||''));
-  fl.sort((a,b)=>(b.name||'').localeCompare(a.name||''));
-  const exc=fl.slice(max);
-  for(const f of exc){try{await dbxApi('https://api.dropboxapi.com/2/files/delete_v2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:f.path_lower})})}catch(e){}}
+  if(r.ok)localStorage.setItem('ajtDbxLastBak',jour)
  }catch(e){}}
 function icsAbonnement(){
   let out='';
