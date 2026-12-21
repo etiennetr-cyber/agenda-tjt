@@ -155,7 +155,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.5';
+const VERSION='1.7.6';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -867,15 +867,20 @@ async function dbxRenew(){
  if(j.refresh_token)localStorage.setItem('ajtDbxRefresh',j.refresh_token);
  localStorage.setItem('ajtDbxExp',String(Date.now()+(((j.expires_in||14400)-120))*1000));
  return j.access_token}
+function dbxPurge(){localStorage.removeItem('ajtDbxAccess');localStorage.removeItem('ajtDbxExp')}
 async function dbxTok(){
  if(dbxManuel())return dbxManuel();
  if(!dbxAccess())throw new Error('Connectez Dropbox depuis ⚙️ Réglages');
- if(!localStorage.getItem('ajtDbxExp')||+localStorage.getItem('ajtDbxExp')<Date.now())await dbxRenew();
+ if(!localStorage.getItem('ajtDbxExp')||+localStorage.getItem('ajtDbxExp')<Date.now()){
+  try{await dbxRenew()}
+  catch(e){dbxPurge();throw new Error('Jeton Dropbox expiré — reconnecte-toi : ⚙️ Réglages → 🔐 Se connecter (un clic, plus rien à refaire)')}}
  return dbxAccess()}
 async function dbxApi(url,opts,reessai){
- const t=await dbxTok();
+ let t;try{t=await dbxTok()}catch(e){toast('⚠️ '+e.message);throw e}
  const r=await fetch(url,{method:opts.method||'GET',headers:Object.assign({},opts.headers||{},{Authorization:'Bearer '+t}),body:opts.body});
- if(r.status===401&&!dbxManuel()&&reessai!==false){await dbxRenew();return dbxApi(url,opts,false)}
+ if(r.status===401&&!dbxManuel()&&reessai!==false){
+  try{await dbxRenew();return dbxApi(url,opts,false)}
+  catch(e){dbxPurge();toast('⚠️ Jeton Dropbox expiré — reconnecte-toi : ⚙️ Réglages → 🔐 Se connecter');return r}}
  return r}
 async function dbxConnect(){
  const k=dbxKey();
@@ -913,11 +918,11 @@ function dbxChemin(){return (DB.dbx&&DB.dbx.dossier)||'/AgendaTJT'}
 async function dbxGet(){
  const r=await dbxApi('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/base-agenda-tjt.json'})}});
  if(r.status===409)return null;
- if(!r.ok)throw new Error('erreur '+r.status);
+ if(!r.ok)throw new Error(r.status===401?'jeton refusé (401) — reconnecte Dropbox dans ⚙️ Réglages (🔐)':'erreur '+r.status);
  const txt=await r.text();return txt?JSON.parse(txt):null}
 async function dbxSend(){
  const r=await dbxApi('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Dropbox-API-Arg':JSON.stringify({path:dbxChemin()+'/base-agenda-tjt.json',mode:'overwrite',mute:true}),'Content-Type':'application/octet-stream'},body:JSON.stringify(DB)});
- if(!r.ok)throw new Error('envoi refusé ('+r.status+')')}
+ if(!r.ok)throw new Error(r.status===401?'jeton refusé (401) — reconnecte Dropbox dans ⚙️ Réglages (🔐)':'envoi refusé ('+r.status+')')}
 async function dbxBackupDated(){
  const jour=iso(new Date());
  if(localStorage.getItem('ajtDbxLastBak')===jour)return;
