@@ -155,7 +155,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.7';
+const VERSION='1.7.8';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -273,8 +273,15 @@ function renderPin(){
       document.getElementById('dots').textContent='●'.repeat(code.length);
       if(code.length===4){const u=DB.users[pinUser];
         if(hash4(code)===u.code){setTimeout(debloque,220)}else{err.textContent='Code incorrect';code='';document.getElementById('dots').textContent=''}}};
-    pad.appendChild(b)})}
+    pad.appendChild(b)});
+  const lab=document.createElement('label');
+  lab.style.cssText='display:flex;gap:8px;align-items:center;justify-content:center;font-size:.8rem;color:#64748b;margin-top:10px;cursor:pointer';
+  lab.innerHTML='<input type="checkbox" id="pinReste"'+(localStorage.getItem('ajtReste')!==null?' checked':'')+' style="width:auto"> Rester connecté sur cet appareil';
+  pad.appendChild(lab);
+  if(localStorage.getItem('ajtReste')!==null){const inf=document.createElement('div');inf.style.cssText='font-size:.68rem;color:#94a3b8;text-align:center;margin-top:4px';inf.textContent='(déverrouillage automatique — 🔒 Verrouiller dans ⚙️ Réglages pour arrêter)';pad.appendChild(inf)}
+}
 function debloque(){me=DB.users[pinUser].id;document.getElementById('pin').style.display='none';
+  const pr=document.getElementById('pinReste');if(pr){if(pr.checked)localStorage.setItem('ajtReste',String(pinUser));else localStorage.removeItem('ajtReste')}
   ['hdr','bandeau','layout'].forEach(i=>document.getElementById(i).style.display='flex');
   document.getElementById('bandeau').style.display='block';
   scanRappels();render();toast('Bonjour '+userNom()+' — agenda à jour')}
@@ -598,7 +605,8 @@ function reglagesModal(m){
   +'<div class="info" style="font-size:.75rem">Fusion intelligente : l’élément le plus récent gagne (événements, pense-bêtes), les suppressions sont propagées. 💾 Exporter la base reste la sauvegarde de référence.</div>'
   +'<div class="secTitle">🎓 Divers</div><div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="demoData()">🎬 Charger la base de démonstration</button><button class="sec" onclick="nettoiePasses()">🧹 Supprimer les événements passés</button><button class="dang" onclick="resetData()">♻️ Tout effacer (événements + pense-bêtes)</button></div>'
   +'<div class="info" style="margin:6px 0;font-size:.75rem">♻️ efface TOUS les événements, pense-bêtes et l’historique ; les utilisateurs, codes PIN et agendas (noms/couleurs) sont conservés.</div>'
-  +'<div class="info" style="margin:8px 0">📦 Version de l’application : <b id="appVersion"><b id="appVersion">'+VERSION+'</b><br><button class="sec" style="margin-top:6px" onclick="forceUpdate()">🔄 Forcer la mise à jour de l\'application</button> <span style="font-size:.75rem;color:#94a3b8">à utiliser si l\'appli n\'affiche pas la bonne version</span></div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="localStorage.removeItem(\'ajtReste\');toast(\'🔒 Appareil verrouillé — le code sera demandé à la prochaine ouverture\');closeModal()">🔒 Verrouiller cet appareil (code demandé à la prochaine ouverture)</button></div>'
+ +'<div class="info" style="margin:8px 0">📦 Version de l’application : <b id="appVersion"><b id="appVersion">'+VERSION+'</b><br><button class="sec" style="margin-top:6px" onclick="forceUpdate()">🔄 Forcer la mise à jour de l\'application</button> <span style="font-size:.75rem;color:#94a3b8">à utiliser si l\'appli n\'affiche pas la bonne version</span></div>'
   +'<div class="info">Historique des modifications (200 dernières, horodatées) :<br>'+(DB.log.slice(0,12).map(l=>'<span style="color:#94a3b8">'+l.quand.replace('T',' ').slice(0,16)+'</span> — '+esc(l.qui)+' : '+esc(l.detail)).join('<br>')||'—')+'</div>'
   +'<div class="btns"><button class="sec" onclick="closeModal()">Fermer</button></div>'}
 
@@ -912,9 +920,13 @@ async function dbxGrab(){
   if(j.refresh_token)localStorage.setItem('ajtDbxRefresh',j.refresh_token);
   localStorage.setItem('ajtDbxExp',String(Date.now()+(((j.expires_in||14400)-120))*1000));
   history.replaceState(null,'',ru);
+  localStorage.removeItem('ajtDbxErr');
   toast('✅ Dropbox connecté — renouvellement automatique activé');
- }catch(e){toast('❌ Connexion Dropbox : '+e.message)}}
+  setTimeout(function(){try{dbxSync(false,'both')}catch(e){}},600);
+ }catch(e){const m=(e.message||String(e));localStorage.setItem('ajtDbxErr',m);toast('❌ Connexion Dropbox refusée : '+m)}}
 function dbxStatut(){
+ const err=localStorage.getItem('ajtDbxErr');
+ if(err)return 'État : <b>❌ dernière connexion échouée</b> — '+esc(err)+'. Si « échange refusé (400) » : vérifiez dans la console Dropbox (dropbox.com/developers/apps → Agenda TJT → Settings) que la Redirect URI vaut exactement <b>https://etiennetr-cyber.github.io/agenda-tjt/</b>, puis 🔐 Se connecter à nouveau.';
  if(dbxManuel())return 'État : <b>jeton permanent manuel</b> en place.';
  const k=dbxKey();const rf=dbxRefresh();const ac=dbxAccess();const exp=+(localStorage.getItem('ajtDbxExp')||0);
  if(!k)return 'État : <b>non configuré</b> — renseignez la App key puis 🔐 Se connecter (une fois).';
@@ -1051,7 +1063,9 @@ function doSearch(q){clearTimeout(searchTimer);if(!q){return}
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display='none'},4200)}
 
 /* ================= Démarrage ================= */
-loadDB();dbxGrab();renderPin();
+loadDB();dbxGrab();
+(function(){const rst=localStorage.getItem('ajtReste');if(rst!==null&&DB.users[+rst]){pinUser=+rst;debloque()}else renderPin()})();
+try{fetch('index.html',{cache:'no-store'}).then(r=>r.text()).then(h=>{const m=h.match(/const VERSION='([^']+)'/);if(m&&m[1]!==VERSION)toast('🆕 Version '+m[1]+' disponible — ⚙️ Réglages → 🔄 Forcer la mise à jour')}).catch(()=>{})}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 </script>
 </body>
