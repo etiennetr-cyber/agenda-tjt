@@ -157,7 +157,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.11';
+const VERSION='1.7.12';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -166,7 +166,7 @@ function hash4(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt
 const uid=p=>p+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36);
 
 /* ================= Base ================= */
-let DB=null,me=null,view='semaine',cur=new Date(),pinUser=0,code='',openKind=null,searchTimer=null;
+let DB=null,me=null,view='semaine',vacOuvert=false,cur=new Date(),pinUser=0,code='',openKind=null,searchTimer=null;
 
 function seedDB(){
   return {version:VERSION,
@@ -576,13 +576,13 @@ function parseVoice(){
 function reglagesModal(m){
   const uLines=DB.users.map((u,i)=>'<div class="ligne"><span class="dot" style="background:'+(DB.agendas.find(a=>a.proprio===u.id)||{couleur:'#94a3b8'}).couleur+'"></span><input value="'+esc(u.nom)+'" onchange="DB.users['+i+'].nom=this.value;saveDB();renderPin()"><input type="password" maxlength="4" inputmode="numeric" placeholder="code 4 ch." style="width:90px" onchange="DB.users['+i+'].code=hash4(this.value);saveDB()"><button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff" onclick="toast(\'Code enregistré pour '+esc(u.nom)+'\')">OK</button></div>').join('');
   const agLines=DB.agendas.map((a,i)=>'<div class="ligne"><input type="color" value="'+a.couleur+'" style="width:44px;padding:2px" onchange="DB.agendas['+i+'].couleur=this.value;saveDB();render()"><input value="'+esc(a.nom)+'" onchange="DB.agendas['+i+'].nom=this.value;saveDB();render()">'+(a.proprio?'':'<button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff" onclick="if(confirm(\'Supprimer cet agenda ?\')){DB.agendas.splice('+i+',1);saveDB();render();openModal(\'reglages\')}">🗑</button>')+'</div>').join('');
-  const vac=(DB.vacances||[]).map((v,i)=>'<div class="ligne"><input type="date" value="'+v.de+'" onchange="DB.vacances['+i+'].de=this.value;saveDB()"><input type="date" value="'+v.fin+'" onchange="DB.vacances['+i+'].fin=this.value;saveDB()"><input value="'+esc(v.nom||'')+'" placeholder="Zone ?" onchange="DB.vacances['+i+'].nom=this.value;saveDB()"></div>').join('');
+  const vac=(DB.vacances||[]).map((v,i)=>'<div class="ligne"><input type="date" value="'+v.de+'" onchange="DB.vacances['+i+'].de=this.value;saveDB();render()"><input type="date" value="'+v.fin+'" onchange="DB.vacances['+i+'].fin=this.value;saveDB();render()"><input value="'+esc(v.nom||'')+'" placeholder="Nom ?" onchange="DB.vacances['+i+'].nom=this.value;saveDB();render()"><button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff" onclick="if(confirm(\'Supprimer cette période ?\')){DB.vacances.splice('+i+',1);saveDB();render();openModal(\'reglages\')}">🗑</button></div>').join('');
   m.innerHTML='<h2>⚙️ Réglages</h2>'
   +'<div class="secTitle">👥 Utilisateurs & codes (4 chiffres)</div>'+uLines
   +'<div class="secTitle">🎨 Agendas (ajouter, renommer, couleur)</div>'+agLines
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.agendas.push({id:uid(\'ag\'),nom:\'Nouvel agenda\',couleur:\'#0ea5e9\',proprio:\'\'});saveDB();render();openModal(\'reglages\')">＋ Ajouter un agenda</button></div>'
-  +'<div class="secTitle">🏖 Vacances scolaires (affichées en jaune pâle)</div>'+(vac||'<div style="font-size:.75rem;color:#94a3b8">Aucune période. Ajoutez les dates officielles de votre zone.</div>')
-  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.vacances=DB.vacances||[];DB.vacances.push({de:iso(new Date()),fin:iso(new Date()),nom:\'\'});saveDB();render();openModal(\'reglages\')">＋ Période</button><button class="sec" onclick="vacancesZoneB()">🎒 Dates officielles Zone B (2026-2028)</button></div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="vacOuvert=!vacOuvert;openModal(\'reglages\')">🏖 Vacances scolaires : '+(vacOuvert?'plier ▲':'dérouler ▼ ('+((DB.vacances||[]).length)+')')+'</button></div>'
+  +(vacOuvert?((vac||'<div style="font-size:.75rem;color:#94a3b8">Aucune période. Ajoutez les dates officielles de votre zone.</div>')+'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.vacances=DB.vacances||[];DB.vacances.push({de:iso(new Date()),fin:iso(new Date()),nom:\'\'});saveDB();render();openModal(\'reglages\')">＋ Période</button><button class="sec" onclick="vacancesZoneB()">🎒 Dates officielles Zone B (2026-2028)</button></div>'):'')
   +'<div class="secTitle">📤📥 Import / export .ics</div><div class="info">Échangez avec l\'extérieur (Google Agenda, calendrier du téléphone, médecin…) : les récurrences sont conservées.</div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="icsExportUi()">📤 Exporter un .ics</button><button class="sec" onclick="document.getElementById(\'icsFile\').click()">📥 Importer .ics / zip</button></div>'
   +'<input type="file" id="icsFile" accept=".ics,.zip,text/calendar,application/zip" multiple style="display:none" onchange="icsImport(this);this.value=\&#39;\&#39;">'
