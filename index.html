@@ -155,7 +155,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.6';
+const VERSION='1.7.7';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -589,7 +589,8 @@ function reglagesModal(m){
   +'<div class="secTitle">☁️ Synchro Dropbox (partage entre appareils)</div>'
   +'<div class="info" style="font-size:.75rem">Connexion durable : indiquez la App key de votre appli Dropbox puis « 🔐 Se connecter » (une fois par appareil) — l’appli renouvelle ensuite son jeton toute seule, plus rien à refaire. Le champ « jeton permanent » ne sert que si votre appli Dropbox le propose encore.</div>'
   +'<div class="ligne"><input id="dbxKey" placeholder="App key (appli Dropbox)" value="'+esc(dbxKey())+'" style="flex:1" onchange="DB.dbx.key=this.value.trim();localStorage.setItem(\'ajtDbxKey\',DB.dbx.key);saveDB()"><input id="dbxTok" type="password" placeholder="jeton permanent (optionnel)" value="'+esc(dbxManuel())+'" style="flex:1" onchange="localStorage.setItem(\'ajtDbxToken\',this.value.trim());saveDB();toast(\'Jeton enregistré\')"></div>'
-  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxConnect()">🔐 Se connecter à Dropbox</button><button class="sec" onclick="dbxTest()">🔌 Tester</button><button class="sec" onclick="dbxSync(true,\'both\')">🔁 Synchroniser maintenant</button><button class="sec" onclick="dbxPubAbonnement(true)">📅 Publier l’abonnement</button><button class="sec" onclick="DB.dbx.auto=DB.dbx.auto?0:1;saveDB();openModal(\'reglages\')">⏱ Auto : '+(DB.dbx.auto?'activée':'désactivée')+'</button></div>'
+  +'<div class="info" style="font-size:.72rem">'+dbxStatut()+'</div>'
+ +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="dbxConnect()">🔐 Se connecter à Dropbox</button><button class="sec" onclick="dbxTest()">🔌 Tester</button><button class="sec" onclick="dbxSync(true,\'both\')">🔁 Synchroniser maintenant</button><button class="sec" onclick="dbxPubAbonnement(true)">📅 Publier l’abonnement</button><button class="sec" onclick="DB.dbx.auto=DB.dbx.auto?0:1;saveDB();openModal(\'reglages\')">⏱ Auto : '+(DB.dbx.auto?'activée':'désactivée')+'</button></div>'
   +'<div class="info" style="font-size:.75rem">Connexion : <b>'+(dbxManuel()?'jeton permanent (pas de renouvellement)':(dbxAccess()||dbxRefresh()?'✅ connectée — renouvellement automatique':'non connectée'))+'</b></div>'
   +'<div class="secTitle" style="border:0;margin:12px 0 4px">📥 Passerelle .ics Dropbox</div>'
   +'<div class="info" style="font-size:.75rem">Déposez des fichiers .ics (exports Google, calendriers reçus) dans le dossier Dropbox « '+esc(dbxChemin())+'/Imports » puis cliquez : ils sont importés ici avec le choix de l’agenda de destination, les doublons sont ignorés.</div>'
@@ -870,7 +871,11 @@ async function dbxRenew(){
 function dbxPurge(){localStorage.removeItem('ajtDbxAccess');localStorage.removeItem('ajtDbxExp')}
 async function dbxTok(){
  if(dbxManuel())return dbxManuel();
- if(!dbxAccess())throw new Error('Connectez Dropbox depuis ⚙️ Réglages');
+ if(!dbxAccess()){
+  if(dbxRefresh()&&dbxKey()){
+   try{await dbxRenew();return dbxAccess()}
+   catch(e){dbxPurge();throw new Error('Jeton Dropbox expiré — reconnecte-toi : ⚙️ Réglages → 🔐 Se connecter (un clic, plus rien à refaire)')}}
+  throw new Error('Connectez Dropbox depuis ⚙️ Réglages (bouton 🔐 Se connecter)')}
  if(!localStorage.getItem('ajtDbxExp')||+localStorage.getItem('ajtDbxExp')<Date.now()){
   try{await dbxRenew()}
   catch(e){dbxPurge();throw new Error('Jeton Dropbox expiré — reconnecte-toi : ⚙️ Réglages → 🔐 Se connecter (un clic, plus rien à refaire)')}}
@@ -909,6 +914,15 @@ async function dbxGrab(){
   history.replaceState(null,'',ru);
   toast('✅ Dropbox connecté — renouvellement automatique activé');
  }catch(e){toast('❌ Connexion Dropbox : '+e.message)}}
+function dbxStatut(){
+ if(dbxManuel())return 'État : <b>jeton permanent manuel</b> en place.';
+ const k=dbxKey();const rf=dbxRefresh();const ac=dbxAccess();const exp=+(localStorage.getItem('ajtDbxExp')||0);
+ if(!k)return 'État : <b>non configuré</b> — renseignez la App key puis 🔐 Se connecter (une fois).';
+ if(!ac&&!rf)return 'État : <b>non connecté</b> — App key ✔, cliquez sur 🔐 Se connecter (une fois, puis tout est automatique).';
+ const mn=exp?Math.max(0,Math.round((exp-Date.now())/60000)):null;
+ if(rf)return 'État : <b>✅ connecté</b> — renouvellement automatique actif'+(ac&&mn!=null?' (jeton valable encore '+mn+' min)':'')+'. Rien à refaire.';
+ if(ac)return 'État : <b>⚠ jeton d’accès seul</b> (sans renouvellement) — reconnectez-vous : 🔐 Se connecter.';
+ return 'État : <b>⚠ jeton expiré</b> — reconnectez-vous : 🔐 Se connecter.'}
 function dbxTest(){
  dbxApi('https://api.dropboxapi.com/2/users/get_current_account',{method:'POST'})
  .then(r=>{if(!r.ok)throw new Error('jeton refusé ('+r.status+')');return r.json()})
