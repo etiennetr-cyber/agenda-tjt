@@ -158,7 +158,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.17';
+const VERSION='1.7.18';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -1026,7 +1026,7 @@ async function dbxImportIcs(){
  if(!dbxAccess()&&!(dbxRefresh()&&dbxKey())){toast('Connectez Dropbox dans ⚙️ Réglages (bouton 🔐)');return}
  try{
   const r=await dbxApi('https://api.dropboxapi.com/2/files/list_folder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Imports',recursive:false})});
-  if(!r.ok){if(r.status===409)throw new Error('dossier « Imports » introuvable dans Dropbox — créez-le puis déposez-y les .ics');throw new Error('erreur '+r.status)}
+  if(!r.ok){if(r.status===409){try{await dbxApi('https://api.dropboxapi.com/2/files/create_folder_v2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Imports'})})}catch(e2){}toast('📁 Dossier « Imports » créé dans Dropbox (vide) — déposez-y les .ics puis re-cliquez');return}throw new Error('erreur '+r.status)}
   const j=await r.json();
   const fichiers=(j.entries||[]).filter(e=>e['.tag']==='file'&&/\.ics$/i.test(e.name));
   if(!fichiers.length){toast('Aucun fichier .ics dans '+dbxChemin()+'/Imports');return}
@@ -1042,7 +1042,9 @@ async function dbxImportIcs(){
 async function dbxImportImmo(manuel){
  try{
   const r=await dbxApi('https://api.dropboxapi.com/2/files/list_folder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Imports',recursive:false})});
-  if(!r.ok){if(manuel&&r.status===409)toast('Dossier « Imports » introuvable dans Dropbox');return}
+  if(!r.ok){if(r.status===409){try{await dbxApi('https://api.dropboxapi.com/2/files/create_folder_v2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:dbxChemin()+'/Imports'})})}catch(e2){}}
+   return}
+  if(!r.ok)return
   const j=await r.json();
   const fichiers=(j.entries||[]).filter(e=>e['.tag']==='file'&&/^rdv-immo-/i.test(e.name)&&/\.ics$/i.test(e.name));
   if(!fichiers.length){if(manuel)toast('Aucun rendez-vous immo en attente');return}
