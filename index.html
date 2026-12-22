@@ -158,7 +158,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.16';
+const VERSION='1.7.17';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -188,8 +188,9 @@ function loadDB(){try{DB=JSON.parse(localStorage.getItem(DB_KEY))}catch(e){DB=nu
 let prevE={},prevT={};
 function saveDB(){const now=new Date().toISOString();DB.modifieLe=now;
   const pe={},pt={};
-  (DB.events||[]).forEach(e=>{const s=JSON.stringify(e);if(prevE[e.id]===undefined){if(!e.modifieLe)e.modifieLe=now}else if(prevE[e.id]!==s)e.modifieLe=now;pe[e.id]=s});
-  (DB.tasks||[]).forEach(t=>{const s=JSON.stringify(t);if(prevT[t.id]===undefined){if(!t.modifieLe)t.modifieLe=now}else if(prevT[t.id]!==s)t.modifieLe=now;pt[t.id]=s});
+  const sj=o=>{const c={};for(const k in o){if(k!=='modifieLe')c[k]=o[k]}return JSON.stringify(c)};
+  (DB.events||[]).forEach(e=>{const s=sj(e);if(prevE[e.id]===undefined){if(!e.modifieLe)e.modifieLe=now}else if(prevE[e.id]!==s)e.modifieLe=now;pe[e.id]=s});
+  (DB.tasks||[]).forEach(t=>{const s=sj(t);if(prevT[t.id]===undefined){if(!t.modifieLe)t.modifieLe=now}else if(prevT[t.id]!==s)t.modifieLe=now;pt[t.id]=s});
   Object.keys(prevE).forEach(k=>{if(!(k in pe))DB.tomb[k]=now});
   Object.keys(prevT).forEach(k=>{if(!(k in pt))DB.tomb[k]=now});
   prevE=pe;prevT=pt;
