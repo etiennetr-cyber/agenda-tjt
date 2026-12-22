@@ -157,7 +157,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.12';
+const VERSION='1.7.13';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -317,11 +317,13 @@ function renderGrid(n){
         else{start=0;len=1440}}
       const dS=Math.max(start,H0*60),dE=Math.min(start+len,(H1+1)*60);
       return {ev,start:dS,len:Math.max(0,dE-dS)}}).filter(x=>x.len>0).sort((a,b)=>a.start-b.start);
-    // couloirs simples
-    const lanes=[];evs.forEach(x=>{let li=0;while(lanes[li]&&lanes[li]>x.start)li++;lanes[li]=x.start+x.len;x.lane=li;x.nlanes=0});
-    const maxLane=Math.max(1,lanes.length);evs.forEach(x=>x.nlanes=maxLane);
+    // couloirs par groupe chevauché : un événement seul occupe toute la largeur,
+    // la colonne n'est divisée que sur les créneaux réellement partagés
+    const clus=[];let curCl=null;
+    evs.forEach(x=>{if(!curCl||x.start>=curCl.end){curCl={end:x.start+x.len,evs:[x]};clus.push(curCl)}else{curCl.evs.push(x);curCl.end=Math.max(curCl.end,x.start+x.len)}});
+    clus.forEach(c=>{const lanes=[];c.evs.forEach(x=>{let li=0;while(lanes[li]!==undefined&&lanes[li]>x.start)li++;lanes[li]=x.start+x.len;x.lane=li});const nl=Math.max(1,lanes.length);c.evs.forEach(x=>x.nl=nl)});
     const blocks=evs.map(x=>{const a=DB.agendas.find(a=>a.id===x.ev.agenda)||DB.agendas[0];
-      return '<div class="ev'+(a.id==='famille'?' jaune':'')+'" style="top:'+(x.start/60-H0)*PXH+'px;height:'+(x.len/60*PXH-3)+'px;left:'+(3+x.lane*100/maxLane)+'%;width:'+(94/maxLane)+'%;background:'+a.couleur+'" title="'+esc(x.ev.titre)+' · '+recLabel(x.ev.rec)+'" onclick="openModal(\'event\',\''+x.ev.id+'\',\''+iso(d)+'\')"><div class="t">'+(x.ev.priv?'🔒 ':'')+(x.ev.ico||'')+' '+esc(x.ev.titre)+'</div></div>'}).join('');
+      return '<div class="ev'+(a.id==='famille'?' jaune':'')+'" style="top:'+(x.start/60-H0)*PXH+'px;height:'+(x.len/60*PXH-3)+'px;left:'+(3+x.lane*100/x.nl)+'%;width:'+(94/x.nl)+'%;background:'+a.couleur+'" title="'+esc(x.ev.titre)+' · '+recLabel(x.ev.rec)+'" onclick="openModal(\'event\',\''+x.ev.id+'\',\''+iso(d)+'\')"><div class="t">'+(x.ev.priv?'🔒 ':'')+(x.ev.ico||'')+' '+esc(x.ev.titre)+'</div></div>'}).join('');
     return '<div class="col" onclick="if(event.target.className===\'col\'||event.target.style.borderTop)openModal(\'event\',null,\''+iso(d)+'\')" style="min-height:'+( (H1-H0)*PXH+10)+'px">'+slots+blocks+'</div>'}).join('');
   const longs=days.map(d=>eventsDu(d).filter(ev=>evJournee(ev)));
   const anyLong=longs.some(l=>l.length);
