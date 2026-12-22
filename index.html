@@ -130,6 +130,7 @@ main{flex:1;padding:10px;overflow:auto}
   <button class="icoBtn" title="Synchroniser Dropbox" onclick="dbxSyncTop()" id="btnSync">🔄</button>
   <button class="icoBtn" title="Dictée vocale" onclick="openModal('voice')">🎤</button>
   <button class="icoBtn" title="Pense-bêtes" onclick="openModal('tasks')">✅<span id="tBadge" class="badge"></span></button>
+  <button class="icoBtn" title="Nouveautés depuis votre dernière visite" onclick="openModal('nouv')">🔔<span id="nBadge" class="badge"></span></button>
   <button class="icoBtn prim" onclick="openModal('event')">＋</button>
   <button class="icoBtn" title="Réglages" onclick="openModal('reglages')">⚙️</button>
 </header>
@@ -157,7 +158,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.14';
+const VERSION='1.7.15';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -290,6 +291,7 @@ function render(){
   document.getElementById('tasksSide').innerHTML=tk.tasks;
   document.getElementById('histSide').innerHTML=tk.hist;
   document.getElementById('tBadge').textContent=DB.tasks.filter(t=>!t.fait).length||'';
+  document.getElementById('nBadge').textContent=nbNouveautes()||'';
   const auj=new Date();const nf=estFerie(auj)?' · jour férié':'';
   document.getElementById('bandeau').innerHTML='📍 <b>Aujourd\'hui, '+fmtLong(auj)+nf+'</b> · '+nbJour(auj)+' événement(s) · '+DB.tasks.filter(t=>!t.fait).length+' pense-bête(s) à faire'+(estVacances(auj)?' · 🏖 vacances scolaires':'');
   const v=document.getElementById('view');
@@ -394,9 +396,24 @@ function delTask(id){const t=DB.tasks.find(x=>x.id===id);DB.tasks=DB.tasks.filte
 
 /* ================= Modales ================= */
 function closeModal(){document.getElementById('modalBk').classList.remove('on');openKind=null}
+function nbNouveautes(){const vu=localStorage.getItem('ajtVu')||'';if(!vu)return 0;
+  return (DB.events||[]).filter(e=>(e.modifieLe||'')>vu).length}
+function nouvModal(m){
+  const vu=localStorage.getItem('ajtVu')||'';
+  const list=(DB.events||[]).filter(e=>(e.modifieLe||'')>vu)
+    .sort((a,b)=>(a.date+(a.debut||''))<(b.date+(b.debut||''))?-1:1);
+  const rows=list.map(e=>{const a=DB.agendas.find(x=>x.id===e.agenda)||DB.agendas[0];
+    return '<div class="ligne" style="cursor:pointer;align-items:center" onclick="closeModal();setTimeout(function(){openModal(\'event\',\''+e.id+'\',\''+e.date+'\')},60)">'
+    +'<span class="dot" style="background:'+a.couleur+';flex:0 0 12px;width:12px;height:12px;border-radius:50%"></span>'
+    +'<span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>'+esc(e.titre)+'</b> — '+fmtLong(dariISO(e.date))+(e.debut&&e.duree?' à '+e.debut:' (journée entière)')+'</span></div>'}).join('');
+  m.innerHTML='<h2>🔔 Nouveautés ('+list.length+')</h2>'
+  +'<p style="font-size:.78rem;color:#64748b">Événements ajoutés ou modifiés depuis votre dernière visite.</p>'
+  +(rows||'<div class="info">Aucune nouveauté pour le moment.</div>')
+  +'<div class="btns"><button class="prim icoBtn" onclick="localStorage.setItem(\'ajtVu\',new Date().toISOString());render();closeModal();toast(\'✅ Marqué comme vu\')">✓ Tout marquer comme vu</button><button class="sec" onclick="closeModal()">Fermer</button></div>'}
 function openModal(kind,evId,dateCible){
   openKind=kind;const m=document.getElementById('modal');
-  if(kind==='event'){eventModal(m,evId,dateCible)}
+  if(kind==='nouv'){nouvModal(m)}
+  else if(kind==='event'){eventModal(m,evId,dateCible)}
   else if(kind==='tasks'){const tk=tasksHtml();
     m.innerHTML='<h2>✅ Pense-bêtes</h2><p style="font-size:.78rem;color:#64748b">Cocher = terminé (la tâche passe dans « Terminées » ci-dessous) ; décocher = retour dans la liste à faire. ✎ = modifier le texte ou la date.</p>'
     +'<div class="ligne" style="margin-top:8px"><input id="newTask" placeholder="Nouveau pense-bête (ou 🎤 dicter puis coller ici)" style="flex:1"><button class="icoBtn prim" onclick="addTask()">＋</button></div>'
@@ -1067,7 +1084,7 @@ function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t
 
 /* ================= Démarrage ================= */
 loadDB();dbxGrab();
-(function(){try{localStorage.removeItem('ajtReste')}catch(e){}renderPin()})();
+(function(){if(!localStorage.getItem('ajtVu'))localStorage.setItem('ajtVu',new Date().toISOString());try{localStorage.removeItem('ajtReste')}catch(e){}renderPin()})();
 try{fetch('index.html',{cache:'no-store'}).then(r=>r.text()).then(h=>{const m=h.match(/const VERSION='([^']+)'/);if(m&&m[1]!==VERSION){if(confirm('🆕 Nouvelle version '+m[1]+' disponible (vous avez la '+VERSION+').\n\nMettre à jour maintenant ?'))forceUpdate()}}).catch(()=>{})}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 </script>
