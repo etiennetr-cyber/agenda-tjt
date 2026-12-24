@@ -158,7 +158,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.18';
+const VERSION='1.7.19';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -433,6 +433,10 @@ function openModal(kind,evId,dateCible){
 function addTask(){const f=document.getElementById('newTask');const t=f.value.trim();if(!t)return;DB.tasks.push({id:uid('t'),titre:t,fait:0});saveDB();f.value='';render();openModal('tasks')}
 
 /* --- formulaire événement --- */
+function dupliEvent(evId){const ev=DB.events.find(e=>e.id===evId);if(!ev)return;
+  const c=JSON.parse(JSON.stringify(ev));c.id=uid('e');delete c.modifieLe;
+  DB.events.push(c);logAdd('event','⧉ copie de '+ev.titre);saveDB();render();
+  openModal('event',c.id);toast('⧉ Copie créée — changez la date (ou l\'agenda) puis « Enregistrer »')}
 function eventModal(m,evId,dateCible){
   const ev=evId?DB.events.find(e=>e.id===evId):null;
   const date=ev?ev.date:(dateCible||iso(new Date()));
@@ -456,7 +460,7 @@ function eventModal(m,evId,dateCible){
   +'<div class="info" style="font-size:.72rem">Télécharge l’invitation calendrier (.ics, avec rappel 1 h) et ouvre un brouillon de mail pré-rempli : joignez le fichier téléchargé, puis envoyez. Un mail ne peut pas recevoir de pièce jointe automatiquement : c’est une limite universelle.</div>'
   +'<div class="info">🎤 Dictée possible : « Dentiste pour Utilisateur 2, mardi 14h, répéter chaque 6 mois » — l\'appli remplit le formulaire, vous confirmez.</div>'
   +(ev&&ev.rec&&ev.rec.type!=='none'?'<div class="info">🔁 <b>Série récurrente</b> démarrée le '+fmtLong(dariISO(ev.date))+(dateCible&&dateCible!==ev.date?' — occurrence ouverte : '+fmtLong(dariISO(dateCible)):'')+'. Modifier (même la date) s\'applique à <b>toute la série</b>.</div>':'')
-  +'<div class="btns">'+(ev?'<button class="dang" onclick="supprEvent(\''+ev.id+'\','+(dateCible&&dateCible!==ev.date?'\''+dateCible+'\'':'null')+')">Supprimer</button>':'')+'<button class="sec" onclick="closeModal()">Annuler</button><button class="prim" onclick="saveEvent('+(ev?'\''+ev.id+'\'':'null')+')">'+(ev?'Enregistrer':'Ajouter')+'</button></div>';
+  +'<div class="btns">'+(ev?'<button class="dang" onclick="supprEvent(\''+ev.id+'\','+(dateCible&&dateCible!==ev.date?'\''+dateCible+'\'':'null')+')">Supprimer</button><button class="sec" onclick="dupliEvent(\''+ev.id+'\')" title="Copier cet événement à l\'identique puis ajuster la date, l\'agenda…">⧉ Dupliquer</button>':'')+'<button class="sec" onclick="closeModal()">Annuler</button><button class="prim" onclick="saveEvent('+(ev?'\''+ev.id+'\'':'null')+')">'+(ev?'Enregistrer':'Ajouter')+'</button></div>';
   window.__repInit=(ev&&ev.rec&&ev.rec.type!=='none')?{jusqua:ev.rec.jusqua||'',count:ev.rec.count||''}:null;
   repChange();majHeureFields()}
 function recSelectHtml(ev){const r=ev?(ev.rec||{type:'none'}):{type:'none'};
