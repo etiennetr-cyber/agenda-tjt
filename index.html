@@ -166,7 +166,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.23';
+const VERSION='1.7.24';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -192,7 +192,7 @@ function seedDB(){
     events:[],tasks:[],log:[],notified:{},affichage:{},rappelDef:30,vacances:[],vacAff:1,tomb:{},dbx:{dossier:'/AgendaTJT',auto:1}};
 }
 function loadDB(){try{DB=JSON.parse(localStorage.getItem(DB_KEY))}catch(e){DB=null}
-  if(!DB||!DB.users)DB=seedDB();else{DB.version=VERSION;if(!DB.tomb)DB.tomb={};if(!DB.dbx)DB.dbx={dossier:'/AgendaTJT',auto:1}}saveDB()}
+  if(!DB||!DB.users)DB=seedDB();else{DB.version=VERSION;if(!DB.tomb)DB.tomb={};if(!DB.dbx)DB.dbx={dossier:'/AgendaTJT',auto:1};if((DB.vacances||[]).length)vacSyncEvents()}saveDB()}
 let prevE={},prevT={};
 function saveDB(){const now=new Date().toISOString();DB.modifieLe=now;
   const pe={},pt={};
@@ -344,7 +344,7 @@ function renderGrid(n){
     clus.forEach(c=>{const lanes=[];c.evs.forEach(x=>{let li=0;while(lanes[li]!==undefined&&lanes[li]>x.start)li++;lanes[li]=x.start+x.len;x.lane=li});const nl=Math.max(1,lanes.length);c.evs.forEach(x=>x.nl=nl)});
     const blocks=evs.map(x=>{const a=DB.agendas.find(a=>a.id===x.ev.agenda)||DB.agendas[0];
       return '<div class="ev'+(a.id==='famille'?' jaune':'')+'" style="top:'+(x.start/60-H0)*PXH+'px;height:'+(x.len/60*PXH-3)+'px;left:'+(3+x.lane*100/x.nl)+'%;width:'+(94/x.nl)+'%;background:'+a.couleur+'" title="'+esc(x.ev.titre)+' · '+recLabel(x.ev.rec)+'" onclick="openModal(\'event\',\''+x.ev.id+'\',\''+iso(d)+'\')"><div class="t">'+(x.ev.priv?'🔒 ':'')+(x.ev.ico||'')+' '+esc(x.ev.titre)+'</div></div>'}).join('');
-    return '<div class="col" onclick="if(event.target.className===\'col\'||event.target.style.borderTop)openModal(\'event\',null,\''+iso(d)+'\')" style="min-height:'+( (H1-H0)*PXH+10)+'px">'+slots+blocks+'</div>'}).join('');
+    return '<div class="col" onclick="if(event.target.className===\'col\'||event.target.style.borderTop)openModal(\'event\',null,\''+iso(d)+'\')" style="min-height:'+( (H1-H0)*PXH+10)+'px'+(estVacances(d)?';background:#fffbeb':'')+'">'+slots+blocks+'</div>'}).join('');
   const longs=days.map(d=>eventsDu(d).filter(ev=>evJournee(ev)));
   const anyLong=longs.some(l=>l.length);
   let longRow='';
@@ -626,14 +626,14 @@ function parseVoice(){
 function reglagesModal(m){
   const uLines=DB.users.map((u,i)=>'<div class="ligne"><span class="dot" style="background:'+(DB.agendas.find(a=>a.proprio===u.id)||{couleur:'#94a3b8'}).couleur+'"></span><input value="'+esc(u.nom)+'" onchange="DB.users['+i+'].nom=this.value;saveDB();renderPin()"><input type="password" maxlength="4" inputmode="numeric" placeholder="code 4 ch." style="width:90px" onchange="DB.users['+i+'].code=hash4(this.value);saveDB()"><button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff" onclick="toast(\'Code enregistré pour '+esc(u.nom)+'\')">OK</button></div>').join('');
   const agLines=DB.agendas.map((a,i)=>'<div class="ligne"><input type="color" value="'+a.couleur+'" style="width:44px;padding:2px" onchange="DB.agendas['+i+'].couleur=this.value;saveDB();render()"><input value="'+esc(a.nom)+'" onchange="DB.agendas['+i+'].nom=this.value;saveDB();render()">'+(a.proprio?'':'<button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff" onclick="if(confirm(\'Supprimer cet agenda ?\')){DB.agendas.splice('+i+',1);saveDB();render();openModal(\'reglages\')}">🗑</button>')+'</div>').join('');
-  const vac=(DB.vacances||[]).map((v,i)=>'<div class="ligne" style="align-items:center;gap:6px"><input type="date" value="'+v.de+'" onchange="DB.vacances['+i+'].de=this.value;saveDB();render();openModal(\'reglages\')"><input type="date" value="'+v.fin+'" onchange="DB.vacances['+i+'].fin=this.value;saveDB();render();openModal(\'reglages\')"><input value="'+esc(v.nom||'')+'" placeholder="Nom ?" style="flex:1" onchange="DB.vacances['+i+'].nom=this.value;saveDB();render();openModal(\'reglages\')"><button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff" title="Supprimer" onclick="if(confirm(\'Supprimer cette période ?\')){DB.vacances.splice('+i+',1);saveDB();render();openModal(\'reglages\')}">🗑</button></div>').join('');
+  const vac=(DB.vacances||[]).map((v,i)=>'<div class="ligne" style="align-items:center;gap:6px"><input type="date" value="'+v.de+'" onchange="DB.vacances['+i+'].de=this.value;vacSyncEvents();saveDB();render();openModal(\'reglages\')"><input type="date" value="'+v.fin+'" onchange="DB.vacances['+i+'].fin=this.value;vacSyncEvents();saveDB();render();openModal(\'reglages\')"><input value="'+esc(v.nom||'')+'" placeholder="Nom ?" style="flex:1" onchange="DB.vacances['+i+'].nom=this.value;vacSyncEvents();saveDB();render();openModal(\'reglages\')"><button class="sec" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff" title="Supprimer" onclick="if(confirm(\'Supprimer cette période (et son événement) ?\')){DB.vacances.splice('+i+',1);vacSyncEvents();saveDB();render();openModal(\'reglages\')}">🗑</button></div>').join('');
   m.innerHTML='<h2>⚙️ Réglages</h2>'
   +'<div class="secTitle">👥 Utilisateurs & codes (4 chiffres)</div>'+uLines
   +'<div class="secTitle">🎨 Agendas (ajouter, renommer, couleur)</div>'+agLines
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.agendas.push({id:uid(\'ag\'),nom:\'Nouvel agenda\',couleur:\'#0ea5e9\',proprio:\'\'});saveDB();render();openModal(\'reglages\')">＋ Ajouter un agenda</button></div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="vacOuvert=!vacOuvert;openModal(\'reglages\')">🏖 Vacances scolaires : '+(vacOuvert?'plier ▲':'dérouler ▼ ('+((DB.vacances||[]).length)+')')+'</button></div>'
   +'<div style="font-size:.75rem;color:#64748b;margin:2px 0 4px">Dernière période enregistrée : <b>'+esc(vacDerniere())+'</b> · Calendrier : '+(vacAffOn()?'colorées (jaune pâle)':'masquées')+'</div>'
-  +(vacOuvert?((vac||'<div style="font-size:.75rem;color:#94a3b8">Aucune période. Ajoutez les dates officielles de votre zone.</div>')+'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.vacances=DB.vacances||[];DB.vacances.push({de:iso(new Date()),fin:iso(new Date()),nom:\'\'});saveDB();render();openModal(\'reglages\')">＋ Période</button><button class="sec" onclick="vacancesPredef()">📅 Ajouter les périodes 2026-2027</button><button class="sec" onclick="vacAnneeSuiv()">⧉ Dupliquer vers l\'année suivante</button><button class="sec" onclick="DB.vacAff=DB.vacAff!==0?0:1;saveDB();render();openModal(\'reglages\')">'+(vacAffOn()?'🙈 Masquer sur le calendrier':'👁 Afficher sur le calendrier')+'</button></div>'):'')
+  +(vacOuvert?((vac||'<div style="font-size:.75rem;color:#94a3b8">Aucune période. Ajoutez les dates officielles de votre zone.</div>')+'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.vacances=DB.vacances||[];DB.vacances.push({de:iso(new Date()),fin:iso(new Date()),nom:\'\'});vacSyncEvents();saveDB();render();openModal(\'reglages\')">＋ Période</button><button class="sec" onclick="vacancesPredef()">📅 Ajouter les périodes 2026-2027</button><button class="sec" onclick="vacAnneeSuiv()">⧉ Dupliquer vers l\'année suivante</button><button class="sec" onclick="DB.vacAff=DB.vacAff!==0?0:1;DB.affichage=DB.affichage||{};DB.affichage.agVac=DB.vacAff!==0;saveDB();render();openModal(\'reglages\')">'+(vacAffOn()?'🙈 Masquer sur le calendrier':'👁 Afficher sur le calendrier')+'</button></div>'):'')
   +'<div class="secTitle">📤📥 Import / export .ics</div><div class="info">Échangez avec l\'extérieur (Google Agenda, calendrier du téléphone, médecin…) : les récurrences sont conservées.</div>'
   +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="icsExportUi()">📤 Exporter un .ics</button><button class="sec" onclick="document.getElementById(\'icsFile\').click()">📥 Importer .ics / zip</button></div>'
   +'<input type="file" id="icsFile" accept=".ics,.zip,text/calendar,application/zip" multiple style="display:none" onchange="icsImport(this);this.value=\&#39;\&#39;">'
@@ -837,21 +837,37 @@ function vacAnneeSuiv(){
     const de=sh(v.de),fin=sh(v.fin);
     if(!DB.vacances.some(w=>w.de===de&&w.fin===fin)){DB.vacances.push({de,fin,nom:inc(v.nom)});n++}
   });
-  saveDB();render();openModal('reglages');
+  vacSyncEvents();saveDB();render();openModal('reglages');
   toast(n===0?'Rien à dupliquer : l\'année suivante est déjà enregistrée':n+' période(s) dupliquée(s) sur l\'année suivante — vérifiez les dates officielles puis ajustez si besoin')}
+function vacNom(p){return p.nom||'Vacances scolaires'}
+function agendaVacances(){let a=DB.agendas.find(x=>x.id==='agVac');if(!a){a={id:'agVac',nom:'🏖 Vacances',couleur:'#f59e0b',proprio:''};DB.agendas.push(a)}return a.id}
+function vacSyncEvents(){
+  let ch=false;const ag=agendaVacances();const vus={};
+  (DB.vacances||[]).forEach(p=>{
+    const nom=vacNom(p);vus[nom]=1;
+    const id='vacE-'+nom.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+    const ev=DB.events.find(e=>e.id===id);
+    const fin=(p.fin&&p.fin!==p.de)?p.fin:'';
+    if(!ev){DB.events.push({id,titre:nom,date:p.de,debut:'00:00',duree:0,journee:1,agenda:ag,par:'',modifieLe:new Date().toISOString(),...(fin?{fin}:{})});ch=true}
+    else if(ev.date!==p.de||(ev.fin||'')!==fin){ev.date=p.de;if(fin)ev.fin=fin;else delete ev.fin;ev.modifieLe=new Date().toISOString();ch=true}
+  });
+  const avant=DB.events.length;
+  DB.events=DB.events.filter(e=>!(e.id&&e.id.startsWith('vacE-')&&!vus[e.titre]));
+  if(DB.events.length!==avant)ch=true;
+  return ch}
 function vacancesPredef(){
   const P=[['🍂 Vacances d\'automne 2026','2026-10-17','2026-11-01'],['🎄 Vacances du Nouvel An 2026-2027','2026-12-19','2027-01-03'],['❄️ Vacances de février 2027','2027-02-20','2027-03-07'],['🌸 Vacances d\'avril 2027','2027-04-17','2027-05-02'],['⛰ Pont de l\'Ascension 2027','2027-05-05','2027-05-09'],['☀️ Grandes vacances 2027','2027-07-03','2027-09-01']];
   if(!DB.vacances)DB.vacances=[];
   let ajout=0;
   P.forEach(p=>{if(!DB.vacances.some(v=>v.de===p[1]&&v.fin===p[2])){DB.vacances.push({de:p[1],fin:p[2],nom:p[0]});ajout++}});
-  saveDB();render();openModal('reglages');
+  vacSyncEvents();saveDB();render();openModal('reglages');
   toast(ajout+' période(s) 2026-2027 ajoutée(s)'+(ajout===0?' — déjà toutes présentes':''))}
 function vacancesZoneB(){
   const P=[['Vacances de la Toussaint 2026','2026-10-17','2026-11-01'],['Vacances de Noël 2026','2026-12-19','2027-01-03'],['Vacances d\'hiver 2027 (zone B)','2027-02-20','2027-03-07'],['Vacances de printemps 2027 (zone B)','2027-04-17','2027-05-02'],['Pont de l\'Ascension 2027 (zone B)','2027-05-05','2027-05-09'],['Vacances d\'été 2027 (zone B)','2027-07-03','2027-09-01'],['Vacances de la Toussaint 2027','2027-10-23','2027-11-07'],['Vacances de Noël 2027','2027-12-18','2028-01-02'],['Vacances d\'hiver 2028 (zone B)','2028-02-05','2028-02-20'],['Vacances de printemps 2028 (zone B)','2028-04-08','2028-04-23'],['Pont de l\'Ascension 2028 (zone B)','2028-05-24','2028-05-28'],['Vacances d\'été 2028 (zone B)','2028-07-04','2028-08-31']];
   if(!DB.vacances)DB.vacances=[];
   let ajout=0;
   P.forEach(p=>{if(!DB.vacances.some(v=>v.de===p[1]&&v.fin===p[2])){DB.vacances.push({de:p[1],fin:p[2],nom:p[0]});ajout++}});
-  saveDB();render();openModal('reglages');
+  vacSyncEvents();saveDB();render();openModal('reglages');
   toast(ajout+' période(s) Zone B ajoutée(s)'+(ajout===0?' — déjà toutes présentes':' — calendrier officiel 2026-2028'))}
 
 function forceUpdate(){
@@ -1061,7 +1077,7 @@ async function dbxSync(manuel,mode){
  if(!dbxAccess()&&!(dbxRefresh()&&dbxKey())){if(manuel)toast('Connectez Dropbox dans ⚙️ Réglages (bouton 🔐)');return}
  try{
   if(mode!=='push'){const rem=await dbxGet();
-   if(rem&&rem.events){DB=mergeBase(rem);saveDB();render()}}
+   if(rem&&rem.events){DB=mergeBase(rem);if((DB.vacances||[]).length)vacSyncEvents();saveDB();render()}}
   await dbxImportImmo(manuel);
   if(mode!=='pull'){await dbxSend();dbxBackupDated();dbxPubAbonnement()}
   if(manuel)toast(mode==='push'?'☁️ Base envoyée dans Dropbox':mode==='pull'?'⬇️ Base récupérée et fusionnée':'🔁 Synchro Dropbox effectuée');
