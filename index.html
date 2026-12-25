@@ -63,6 +63,9 @@ main{flex:1;padding:10px;overflow:auto}
 .gridHead{display:grid;gap:2px;margin-bottom:4px}
 .gridHead div{text-align:center;font-size:.72rem;color:#64748b;padding:4px;border-radius:8px}
 .gridHead div.today{color:#fff;background:var(--fg);font-weight:600}
+.semBadge{color:#fff!important;background:#64748b!important;font-weight:700;border-radius:8px}
+.mgrid{display:grid;grid-template-columns:24px repeat(7,1fr);gap:3px}
+.mgrid .semCol{display:flex;align-items:center;justify-content:center;font-size:.62rem;font-weight:700;color:#fff;background:#64748b;border-radius:6px}
 .gridBody{display:grid;gap:2px}
 .col{background:#fff;border:1px solid #eef2f7;border-radius:8px;position:relative;overflow:hidden}
 .hours{font-size:.62rem;color:#94a3b8;text-align:right;padding-right:5px;line-height:2.02rem}
@@ -70,7 +73,6 @@ main{flex:1;padding:10px;overflow:auto}
 .ev .t{font-weight:600;font-size:.71rem}
 .ev.jaune{color:#422006;text-shadow:none}
 .legend{font-size:.7rem;color:#64748b;margin-top:10px;line-height:1.5}
-.mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
 .mgrid .dow{font-size:.68rem;color:#64748b;text-align:center;padding:2px}
 .mday{background:#fff;border:1px solid #eef2f7;border-radius:8px;min-height:52px;padding:4px;font-size:.7rem;cursor:pointer}
 .mday .n{font-size:.66rem;color:#64748b}
@@ -164,7 +166,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.21';
+const VERSION='1.7.22';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -314,12 +316,13 @@ function nbJour(d){return DB.events.filter(ev=>moiJeVois(ev)&&occurr(ev,d,d).len
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 
 function evJournee(ev){return !!(ev.journee||((ev.fin&&ev.fin>ev.date)&&(!ev.debut||ev.debut==='00:00')&&(!ev.duree||+ev.duree===0)))}
+function numSemaine(d){const dt=new Date(d.getFullYear(),d.getMonth(),d.getDate());const j=(dt.getDay()+6)%7;dt.setDate(dt.getDate()-j+3);const p=new Date(dt.getFullYear(),0,4);const pj=(p.getDay()+6)%7;p.setDate(p.getDate()-pj+3);return 1+Math.round((dt-p)/(7*864e5))}
 function eventsDu(d){return DB.events.filter(ev=>moiJeVois(ev)&&agOn(ev.agenda)&&recMatch(ev,d))}
 function legendHtml(){return '<div class="agLegend">'+DB.agendas.filter(a=>agOn(a.id)).map(a=>{const nom=a.nom.length>12?a.nom.slice(0,11)+'…':a.nom;return '<span class="lg"><span class="dot" style="background:'+a.couleur+'"></span>'+esc(nom)+'</span>'}).join('')+'</div>'}
 function renderGrid(n){
   const H0=6,H1=23,PXH=36;let hoursHtml='';for(let h=H0;h<=H1;h++)hoursHtml+=h+'h<br>';
   const days=[];if(view==='jour'){days.push(new Date(cur))}else if(view==='3j'){for(let i=0;i<3;i++)days.push(addDays(cur,i))}else{const m=lundi(cur);for(let i=0;i<7;i++)days.push(addDays(m,i))}
-  const head='<div class="gridHead" style="grid-template-columns:44px repeat('+n+',1fr)"><div></div>'+days.map(d=>'<div class="'+(iso(d)===iso(new Date())?'today':'')+'">'+fmtCourt(d)+(estFerie(d)?' 🎉':'')+'</div>').join('')+'</div>';
+  const head='<div class="gridHead" style="grid-template-columns:44px repeat('+n+',1fr)"><div class="semBadge" title="Semaine '+numSemaine(days[0])+'">S'+numSemaine(days[0])+'</div>'+days.map(d=>'<div class="'+(iso(d)===iso(new Date())?'today':'')+'">'+fmtCourt(d)+(estFerie(d)?' 🎉':'')+'</div>').join('')+'</div>';
   const cols=days.map(d=>{
     let slots='';
     for(let h=H0;h<=H1;h++)slots+='<div style="height:'+PXH+'px;border-top:1px solid #f4f7fa"></div>';
@@ -369,8 +372,10 @@ function renderMois(){
   const first=new Date(y,m,1);let start=lundi(first);const end=addDays(start,41);
   const f=feries(y);
   let cells='';
+  cells+='<div class="dow"></div>';
   for(let i=0;i<7;i++)cells+='<div class="dow">'+JOURS_FR[i].slice(0,3)+'</div>';
   for(let i=0;i<42;i++){const d=addDays(start,i);const hors=d.getMonth()!==m;
+    if(i%7===0)cells+='<div class="semCol">S'+numSemaine(d)+'</div>';
     const evs=eventsDu(d);const tot=evs.length;
     const dots=evs.slice(0,8).map(ev=>{const a=DB.agendas.find(x=>x.id===ev.agenda)||DB.agendas[0];return '<i style="background:'+a.couleur+'" title="'+esc((ev.ico||'')+' '+ev.titre)+'"></i>'}).join('')+(tot>8?'<b>+'+(tot-8)+'</b>':'')+(tot>0&&tot<=8?'<b>'+tot+'</b>':'');
     cells+='<div class="mday'+(iso(d)===iso(new Date())?' today':'')+(estFerie(d)?' ferie':'')+(estVacances(d)?' vac':'')+'" style="'+(hors?'opacity:.35':'')+'" onclick="cur=dariISO(\''+iso(d)+'\');setView(\'jour\')"><div class="n">'+d.getDate()+(estFerie(d)?' · férié':'')+'</div>'+(dots?'<div class="mdots">'+dots+'</div>':'')+'</div>'}
