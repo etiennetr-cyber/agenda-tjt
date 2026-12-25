@@ -72,7 +72,7 @@ main{flex:1;padding:10px;overflow:auto}
 .legend{font-size:.7rem;color:#64748b;margin-top:10px;line-height:1.5}
 .mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
 .mgrid .dow{font-size:.68rem;color:#64748b;text-align:center;padding:2px}
-.mday{background:#fff;border:1px solid #eef2f7;border-radius:8px;min-height:74px;padding:4px;font-size:.7rem;cursor:pointer}
+.mday{background:#fff;border:1px solid #eef2f7;border-radius:8px;min-height:52px;padding:4px;font-size:.7rem;cursor:pointer}
 .mday .n{font-size:.66rem;color:#64748b}
 .mday.today{border:2px solid var(--fg)}
 .mday.ferie .n{color:#b91c1c;font-weight:600}
@@ -84,6 +84,9 @@ main{flex:1;padding:10px;overflow:auto}
 .agLegend .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}
 .longRow>div{padding:0 2px}
 .mev{border-radius:4px;padding:1px 4px;color:#fff;font-size:.63rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:2px;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.mdots{display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;align-items:center}
+.mdots i{width:8px;height:8px;border-radius:50%;flex:0 0 8px}
+.mdots b{font-size:.62rem;color:#64748b;font-weight:600}
 .mev.jaune{color:#422006;text-shadow:none}
 .plus{font-size:.62rem;color:#64748b}
 /* modales */
@@ -161,7 +164,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.20';
+const VERSION='1.7.21';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -368,8 +371,9 @@ function renderMois(){
   let cells='';
   for(let i=0;i<7;i++)cells+='<div class="dow">'+JOURS_FR[i].slice(0,3)+'</div>';
   for(let i=0;i<42;i++){const d=addDays(start,i);const hors=d.getMonth()!==m;
-    const evs=eventsDu(d).slice(0,3);const tot=eventsDu(d).length;
-    cells+='<div class="mday'+(iso(d)===iso(new Date())?' today':'')+(estFerie(d)?' ferie':'')+(estVacances(d)?' vac':'')+'" style="'+(hors?'opacity:.35':'')+'" onclick="cur=dariISO(\''+iso(d)+'\');setView(\'jour\')"><div class="n">'+d.getDate()+(estFerie(d)?' · férié':'')+'</div>'+evs.map(ev=>{const a=DB.agendas.find(a=>a.id===ev.agenda)||DB.agendas[0];return '<div class="mev'+(a.id==='famille'?' jaune':'')+'" style="background:'+a.couleur+'" title="'+esc(ev.titre)+'">'+esc((ev.ico||'')+' '+ev.titre)+'</div>'}).join('')+(tot>3?'<div class="plus">+'+(tot-3)+' autres…</div>':'')+'</div>'}
+    const evs=eventsDu(d);const tot=evs.length;
+    const dots=evs.slice(0,8).map(ev=>{const a=DB.agendas.find(x=>x.id===ev.agenda)||DB.agendas[0];return '<i style="background:'+a.couleur+'" title="'+esc((ev.ico||'')+' '+ev.titre)+'"></i>'}).join('')+(tot>8?'<b>+'+(tot-8)+'</b>':'')+(tot>0&&tot<=8?'<b>'+tot+'</b>':'');
+    cells+='<div class="mday'+(iso(d)===iso(new Date())?' today':'')+(estFerie(d)?' ferie':'')+(estVacances(d)?' vac':'')+'" style="'+(hors?'opacity:.35':'')+'" onclick="cur=dariISO(\''+iso(d)+'\');setView(\'jour\')"><div class="n">'+d.getDate()+(estFerie(d)?' · férié':'')+'</div>'+(dots?'<div class="mdots">'+dots+'</div>':'')+'</div>'}
   return legendHtml()+'<div class="mgrid">'+cells+'</div><div class="legend">'+(DB.vacances&&DB.vacances.length?'Vacances scolaires affichées en jaune pâle (modifiable dans ⚙️ Réglages).':'Vacances scolaires : à renseigner dans ⚙️ Réglages.')+' Clic sur un jour = vue Jour.</div>'}
 
 function navDate(n){if(view==='jour')cur=addDays(cur,n);else if(view==='3j')cur=addDays(cur,n*3);else if(view==='semaine')cur=addDays(cur,n*7);else cur=new Date(cur.getFullYear(),cur.getMonth()+n,1);render()}
