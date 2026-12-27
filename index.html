@@ -166,7 +166,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.24';
+const VERSION='1.7.25';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -465,7 +465,7 @@ function eventModal(m,evId,dateCible){
   +'<label>Titre</label><input type="text" id="fTitre" value="'+(ev?esc(ev.titre):'')+'" placeholder="Dentiste…">'
 
 
-  +'<div class="row"><div><label>Jour de début</label><input type="date" id="fDate" value="'+date+'"></div><div><label>Heure début <span style="font-weight:400;color:#94a3b8">(vide = journée entière)</span></label><input type="time" id="fHeure" value="'+((ev&&!evJournee(ev))?ev.debut:'')+'" onchange="majHeureFields()"></div><div id="dWrap"'+((ev&&!evJournee(ev))?'':' style="display:none"')+'><label>Durée (h)</label><input type="number" id="fDuree" min="0.25" step="0.25" value="'+(((ev&&!evJournee(ev))?ev.duree:60)/60)+'"></div></div>'
+  +'<div class="row"><div><label>Jour de début</label><input type="date" id="fDate" value="'+date+'" onchange="syncFinDebut()"></div><div><label>Heure début <span style="font-weight:400;color:#94a3b8">(vide = journée entière)</span></label><input type="time" id="fHeure" value="'+((ev&&!evJournee(ev))?ev.debut:'')+'" onchange="majHeureFields()"></div><div id="dWrap"'+((ev&&!evJournee(ev))?'':' style="display:none"')+'><label>Durée (h)</label><input type="number" id="fDuree" min="0.25" step="0.25" value="'+(((ev&&!evJournee(ev))?ev.duree:60)/60)+'"></div></div>'
   +'<div class="row" id="finWrap"'+((ev&&ev.rec&&ev.rec.type!=='none')?' style="display:none"':'')+'><div><label>Jour de fin (optionnel)</label><input type="date" id="fFin" value="'+(ev&&ev.fin?ev.fin:date)+'" title="Identique au jour de début = un seul jour"></div><div id="hfWrap"'+((ev&&!evJournee(ev))?'':' style="display:none"')+'><label>Heure fin (optionnelle)</label><input type="time" id="fHeureFin" value="'+((ev&&!evJournee(ev)&&ev.duree>0)?mn2hm((hm2mn(ev.debut)+ev.duree)%1440):'')+'" onchange="calcDureeUi()"></div></div>'
   +'<label>Agenda</label><select id="fAg">'+DB.agendas.map(a=>'<option value="'+a.id+'"'+((ev&&ev.agenda===a.id)||(!ev&&a.id===monAgenda())?' selected':'')+'>'+esc(a.nom)+'</option>').join('')+'</select>'
   +'<label>Récurrence</label><select id="fRep" onchange="repChange()">'+recOpts+'</select>'
@@ -488,6 +488,7 @@ function recSelectHtml(ev){const r=ev?(ev.rec||{type:'none'}):{type:'none'};
     .map(o=>{let sel='';if(o[0]==='none'&&r.type==='none')sel=' selected';if(o[0]==='daily'&&r.type==='daily')sel=' selected';if(o[0]==='weekly1'&&r.type==='weekly'&&r.interval===1)sel=' selected';if(o[0]==='weekly2'&&r.type==='weekly'&&r.interval===2)sel=' selected';if(o[0]==='monthly-date'&&r.type==='monthly-date')sel=' selected';if(o[0]==='monthly-ord'&&r.type==='monthly-ord')sel=' selected';if(o[0]==='yearly'&&r.type==='yearly')sel=' selected';
       return '<option value="'+o[0]+'"'+sel+'>'+o[1]+'</option>'}).join('')}
 function majHeureFields(){const h=document.getElementById('fHeure').value;const dw=document.getElementById('dWrap'),hf=document.getElementById('hfWrap');if(dw)dw.style.display=h?'':'none';if(hf)hf.style.display=h?'':'none'}
+function syncFinDebut(){const fd=document.getElementById('fDate');const f=document.getElementById('fFin');if(!fd||!f||!fd.value)return;if(!f.value||f.value<fd.value)f.value=fd.value}
 function calcDureeUi(){const hd=document.getElementById('fHeure').value;if(!hd)return;const hf=document.getElementById('fHeureFin').value;if(!hf)return;const fd=document.getElementById('fDate').value;const ffv=document.getElementById('fFin').value;const jours=Math.max(0,Math.round((dariISO(ffv>fd?ffv:fd)-dariISO(fd))/864e5));let d=hm2mn(hf)-hm2mn(hd)+jours*1440;if(d<=0)d+=1440;document.getElementById('fDuree').value=(d/60)}
 function repChange(){const v=document.getElementById('fRep').value;const ex=document.getElementById('repExtra');const fw=document.getElementById('finWrap');if(fw)fw.style.display=v==='none'?'':'none';
   if(v==='none'){ex.innerHTML='';return}
