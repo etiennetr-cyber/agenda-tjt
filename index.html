@@ -68,7 +68,7 @@ main{flex:1;padding:10px;overflow:auto}
 .mgrid .semCol{display:flex;align-items:center;justify-content:center;font-size:.62rem;font-weight:700;color:#fff;background:#64748b;border-radius:6px}
 .gridBody{display:grid;gap:2px}
 .col{background:#fff;border:1px solid #eef2f7;border-radius:8px;position:relative;overflow:hidden}
-.hours{font-size:.62rem;color:#94a3b8;text-align:right;padding-right:5px;line-height:36px}
+.hours{position:relative;font-size:.62rem;color:#94a3b8;text-align:right;padding-right:5px}
 .ev{position:absolute;border-radius:6px;padding:2px 5px;font-size:.68rem;color:#fff;overflow:hidden;border-left:4px solid rgba(0,0,0,.28);cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,.25)}
 .ev .t{font-weight:600;font-size:.71rem}
 .ev.jaune{color:#422006;text-shadow:none}
@@ -166,7 +166,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.26';
+const VERSION='1.7.27';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -323,7 +323,7 @@ function numSemaine(d){const dt=new Date(d.getFullYear(),d.getMonth(),d.getDate(
 function eventsDu(d){return DB.events.filter(ev=>moiJeVois(ev)&&agOn(ev.agenda)&&recMatch(ev,d))}
 function legendHtml(){return '<div class="agLegend">'+DB.agendas.filter(a=>agOn(a.id)).map(a=>{const nom=a.nom.length>12?a.nom.slice(0,11)+'…':a.nom;return '<span class="lg"><span class="dot" style="background:'+a.couleur+'"></span>'+esc(nom)+'</span>'}).join('')+'</div>'}
 function renderGrid(n){
-  const H0=6,H1=23,PXH=36;let hoursHtml='';for(let h=H0;h<=H1;h++)hoursHtml+=h+'h<br>';
+  const H0=6,H1=23,PXH=36;let hoursHtml='';for(let h=H0;h<=H1;h++)hoursHtml+='<i style="position:absolute;top:'+((h-H0)*PXH)+'px;right:5px;left:0;transform:translateY(-50%);font-style:normal">'+h+'h</i>';
   const days=[];if(view==='jour'){days.push(new Date(cur))}else if(view==='3j'){for(let i=0;i<3;i++)days.push(addDays(cur,i))}else{const m=lundi(cur);for(let i=0;i<7;i++)days.push(addDays(m,i))}
   const head='<div class="gridHead" style="grid-template-columns:44px repeat('+n+',1fr)"><div class="semBadge" title="Semaine '+numSemaine(days[0])+'">S'+numSemaine(days[0])+'</div>'+days.map(d=>'<div class="'+(iso(d)===iso(new Date())?'today':'')+'">'+fmtCourt(d)+(estFerie(d)?' 🎉':'')+'</div>').join('')+'</div>';
   const cols=days.map(d=>{
@@ -343,7 +343,7 @@ function renderGrid(n){
     evs.forEach(x=>{if(!curCl||x.start>=curCl.end){curCl={end:x.start+x.len,evs:[x]};clus.push(curCl)}else{curCl.evs.push(x);curCl.end=Math.max(curCl.end,x.start+x.len)}});
     clus.forEach(c=>{const lanes=[];c.evs.forEach(x=>{let li=0;while(lanes[li]!==undefined&&lanes[li]>x.start)li++;lanes[li]=x.start+x.len;x.lane=li});const nl=Math.max(1,lanes.length);c.evs.forEach(x=>x.nl=nl)});
     const blocks=evs.map(x=>{const a=DB.agendas.find(a=>a.id===x.ev.agenda)||DB.agendas[0];
-      return '<div class="ev'+(a.id==='famille'?' jaune':'')+'" style="top:'+(x.start/60-H0)*PXH+'px;height:'+(x.len/60*PXH-3)+'px;left:'+(3+x.lane*100/x.nl)+'%;width:'+(94/x.nl)+'%;background:'+a.couleur+'" title="'+esc(x.ev.titre)+' · '+recLabel(x.ev.rec)+'" onclick="openModal(\'event\',\''+x.ev.id+'\',\''+iso(d)+'\')"><div class="t">'+(x.ev.priv?'🔒 ':'')+(x.ev.ico||'')+' '+esc(x.ev.titre)+'</div></div>'}).join('');
+      return '<div class="ev'+(a.id==='famille'?' jaune':'')+'" style="top:'+(x.start/60-H0)*PXH+'px;height:'+(x.len/60*PXH-3)+'px;left:'+(3+x.lane*100/x.nl)+'%;width:'+(94/x.nl)+'%;background:'+a.couleur+'" title="'+esc(x.ev.titre)+' · '+recLabel(x.ev.rec)+'" onclick="openModal(\'event\',\''+x.ev.id+'\',\''+iso(d)+'\')"><div class="t">'+(x.ev.priv?'🔒 ':'')+'<span style="opacity:.8;font-weight:400">'+x.ev.debut+'</span> '+(x.ev.ico||'')+' '+esc(x.ev.titre)+'</div></div>'}).join('');
     return '<div class="col" onclick="if(event.target.className===\'col\'||event.target.style.borderTop)openModal(\'event\',null,\''+iso(d)+'\')" style="min-height:'+( (H1-H0)*PXH+10)+'px'+(estVacances(d)?';background:#fffbeb':'')+'">'+slots+blocks+'</div>'}).join('');
   const longs=days.map(d=>eventsDu(d).filter(ev=>evJournee(ev)));
   const anyLong=longs.some(l=>l.length);
