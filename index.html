@@ -166,7 +166,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.27';
+const VERSION='1.7.28';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -321,7 +321,7 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 function evJournee(ev){return !!(ev.journee||((ev.fin&&ev.fin>ev.date)&&(!ev.debut||ev.debut==='00:00')&&(!ev.duree||+ev.duree===0)))}
 function numSemaine(d){const dt=new Date(d.getFullYear(),d.getMonth(),d.getDate());const j=(dt.getDay()+6)%7;dt.setDate(dt.getDate()-j+3);const p=new Date(dt.getFullYear(),0,4);const pj=(p.getDay()+6)%7;p.setDate(p.getDate()-pj+3);return 1+Math.round((dt-p)/(7*864e5))}
 function eventsDu(d){return DB.events.filter(ev=>moiJeVois(ev)&&agOn(ev.agenda)&&recMatch(ev,d))}
-function legendHtml(){return '<div class="agLegend">'+DB.agendas.filter(a=>agOn(a.id)).map(a=>{const nom=a.nom.length>12?a.nom.slice(0,11)+'…':a.nom;return '<span class="lg"><span class="dot" style="background:'+a.couleur+'"></span>'+esc(nom)+'</span>'}).join('')+'</div>'}
+function legendHtml(){return '<div class="agLegend">'+DB.agendas.filter(a=>agOn(a.id)).map(a=>{const nom=a.nom.length>12?a.nom.slice(0,11)+'…':a.nom;return '<span class="lg" style="cursor:pointer" title="Appuyez pour voir les prochains événements" onclick="agPopup(\''+a.id+'\')"><span class="dot" style="background:'+a.couleur+'"></span>'+esc(nom)+'</span>'}).join('')+'</div>'}
 function renderGrid(n){
   const H0=6,H1=23,PXH=36;let hoursHtml='';for(let h=H0;h<=H1;h++)hoursHtml+='<i style="position:absolute;top:'+((h-H0)*PXH)+'px;right:5px;left:0;transform:translateY(-50%);font-style:normal">'+h+'h</i>';
   const days=[];if(view==='jour'){days.push(new Date(cur))}else if(view==='3j'){for(let i=0;i<3;i++)days.push(addDays(cur,i))}else{const m=lundi(cur);for(let i=0;i<7;i++)days.push(addDays(m,i))}
@@ -440,6 +440,7 @@ function nouvModal(m){
 function openModal(kind,evId,dateCible){
   openKind=kind;const m=document.getElementById('modal');
   if(kind==='nouv'){nouvModal(m)}
+  else if(kind==='agpop'){agPopupModal(m,evId)}
   else if(kind==='event'){eventModal(m,evId,dateCible)}
   else if(kind==='tasks'){const tk=tasksHtml();
     m.innerHTML='<h2>✅ Pense-bêtes</h2><p style="font-size:.78rem;color:#64748b">Cocher = terminé (la tâche passe dans « Terminées » ci-dessous) ; décocher = retour dans la liste à faire. ✎ = modifier le texte ou la date.</p>'
@@ -451,6 +452,36 @@ function openModal(kind,evId,dateCible){
   else if(kind==='reglages'){reglagesModal(m)}
   document.getElementById('modalBk').classList.add('on')}
 function addTask(){const f=document.getElementById('newTask');const t=f.value.trim();if(!t)return;DB.tasks.push({id:uid('t'),titre:t,fait:0});saveDB();f.value='';render();openModal('tasks')}
+
+/* --- popup prochains événements d'un agenda (légende) --- */
+function agPopup(agId){openModal('agpop',agId)}
+function agPopupModal(m,agId){
+  const a=DB.agendas.find(x=>x.id===agId)||DB.agendas[0];
+  const MAX=10;const items=[];const vus={};
+  for(let i=0;i<120&&items.length<MAX;i++){
+    const d=addDays(new Date(),i);const di=iso(d);
+    DB.events.forEach(ev=>{
+      if(items.length>=MAX)return;
+      if(ev.agenda!==a.id||!moiJeVois(ev)||!recMatch(ev,d))return;
+      const multi=ev.fin&&ev.fin>ev.date;
+      const cle=multi?ev.id:ev.id+'|'+di;
+      if(multi&&di!==ev.date)return;
+      if(vus[cle])return;vus[cle]=1;
+      items.push({ev,d});
+    });
+  }
+  const rows=items.map(x=>{
+    const ev=x.ev;const multi=ev.fin&&ev.fin>ev.date;
+    return '<div class="ligne" style="cursor:pointer;align-items:center;gap:6px" onclick="openModal(\'event\',\''+ev.id+'\',\''+iso(x.d)+'\')">'
+    +'<span style="min-width:86px;font-size:.72rem;color:#64748b">'+fmtCourt(x.d)+'</span>'
+    +'<span style="min-width:38px;font-size:.72rem;color:#64748b">'+(evJournee(ev)?'🌅':ev.debut)+'</span>'
+    +'<span style="flex:1;font-size:.8rem">'+(ev.priv?'🔒 ':'')+(ev.ico||'')+' '+esc(ev.titre)+(multi?' <i style="color:#94a3b8;font-style:normal">→ '+fmtCourt(dariISO(ev.fin))+'</i>':'')+'</span></div>'
+  }).join('');
+  m.innerHTML='<h2>⭐ '+esc(a.nom)+' — à venir</h2>'
+  +(rows||'<div class="info">Aucun événement à venir (90 prochains jours).</div>')
+  +'<div class="info" style="font-size:.72rem">'+(items.length>=10?'10 premiers événements sur 90 jours · ':'')+'appuyez sur un événement pour ouvrir sa fiche.</div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:6px 0"><button class="sec" onclick="DB.affichage=DB.affichage||{};DB.affichage[\''+a.id+'\']=DB.affichage[\''+a.id+'\']===false;saveDB();render();closeModal();toast(\'Agenda \'+esc(a.nom)+\' \'+(agOn(\''+a.id+'\')?\'affiché\':\'masqué\'))">'+(agOn(a.id)?'🙈 Masquer cet agenda':'👁 Afficher cet agenda')+'</button><button class="sec" onclick="closeModal()">Fermer</button></div>'
+}
 
 /* --- formulaire événement --- */
 function dupliEvent(evId){const ev=DB.events.find(e=>e.id===evId);if(!ev)return;
