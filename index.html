@@ -166,7 +166,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.29';
+const VERSION='1.7.30';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -464,7 +464,10 @@ function coordsDans(t){
 }
 function lienCarte(lieu){
   const c=coordsDans(lieu);
-  return c?('https://cartes.app/#16/'+c.lat+'/'+c.lon):'https://cartes.app/#13.19/43.11989/5.94961';
+  if(c)return 'https://cartes.app/#16/'+c.lat+'/'+c.lon;
+  const t=(lieu||'').trim();
+  if(t)return 'https://www.openstreetmap.org/search?query='+encodeURIComponent(t);
+  return 'https://cartes.app/#13.19/43.11989/5.94961';
 }
 function ouvrirCarte(){
   const v=document.getElementById('fLieu').value;
@@ -523,7 +526,7 @@ function eventModal(m,evId,dateCible){
   +'<div><label>Visibilité</label><select id="fVis"><option value="0"'+(ev&&!ev.priv?' selected':'')+'>Tous (défaut)</option><option value="1"'+(ev&&ev.priv?' selected':'')+'>🔒 Privé — seulement mon agenda</option></select></div></div>'
   +'<label>Rappel (notification dans l\'appli)</label><select id="fRap"><option value="0">Aucun</option><option value="10">10 min avant</option><option value="30"'+((ev?ev.rappel:DB.rappelDef)===30?' selected':'')+'>30 min avant</option><option value="60">1 h avant</option><option value="1440">1 jour avant</option></select>'
   +'<label>Lieu</label><input type="text" id="fLieu" value="'+(ev?esc(ev.lieu||''):'')+'" placeholder="Adresse du lieu…">'
-  +'<div class="btns" style="justify-content:flex-start;margin:2px 0 8px"><button type="button" class="sec" onclick="ouvrirCarte()">📍 Ouvrir sur la carte</button><span style="font-size:.72rem;color:#94a3b8;align-self:center">'+(coordsDans(ev&&ev.lieu)?'Coordonnées détectées : la carte s’ouvre directement dessus.':'Collez des coordonnées (ex. 43.11989, 5.94961) ou un lien cartes.app dans « Lieu », puis rouvrez la carte : elle s’ouvre directement dessus. Sans coordonnées, elle s’ouvre autour de Toulon.')+'</span></div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:2px 0 8px"><button type="button" class="sec" onclick="ouvrirCarte()">📍 Ouvrir sur la carte</button><span style="font-size:.72rem;color:#94a3b8;align-self:center">'+(coordsDans(ev&&ev.lieu)?'Coordonnées détectées : la carte s’ouvre directement dessus.':((ev&&ev.lieu&&ev.lieu.trim())?'Recherche de ce lieu sur OpenStreetMap (carte libre). Astuce : une fois le lieu trouvé, copiez ses coordonnées dans « Lieu » pour que les prochaines ouvertures tombent directement dessus.':'Collez une adresse, des coordonnées (ex. 43.11989, 5.94961) ou un lien cartes.app dans « Lieu » : le bouton les utilisera. Un simple mot-clé perso (« maison ») ne peut pas être localisé par une carte.'))+'</span></div>'
   +'<label>Notes</label><textarea id="fNotes" rows="2">'+(ev?esc(ev.notes||''):'')+'</textarea>'
   +'<label>📧 Invitation par mail (optionnel)</label><div class="ligne"><input type="email" id="fMail" placeholder="adresse@exemple.fr" style="flex:1"><button type="button" class="sec" onclick="inviteMail()">📧 Inviter</button></div>'
   +'<div class="info" style="font-size:.72rem">Télécharge l’invitation calendrier (.ics, avec rappel 1 h) et ouvre un brouillon de mail pré-rempli : joignez le fichier téléchargé, puis envoyez. Un mail ne peut pas recevoir de pièce jointe automatiquement : c’est une limite universelle.</div>'
