@@ -166,7 +166,7 @@ main{flex:1;padding:10px;overflow:auto}
    Aucune donnée personnelle dans le code : tout vit dans la base locale
    (localStorage) exportable/importable depuis ⚙️ Réglages. */
 
-const VERSION='1.7.28';
+const VERSION='1.7.29';
 const JOURS_FR=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const MOIS_FR=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const DB_KEY='agendaTJT';
@@ -453,6 +453,24 @@ function openModal(kind,evId,dateCible){
   document.getElementById('modalBk').classList.add('on')}
 function addTask(){const f=document.getElementById('newTask');const t=f.value.trim();if(!t)return;DB.tasks.push({id:uid('t'),titre:t,fait:0});saveDB();f.value='';render();openModal('tasks')}
 
+/* --- localisation : coordonnées -> carte --- */
+function coordsDans(t){
+  if(!t)return null;
+  let m=String(t).match(/#\d+(?:\.\d+)?\/(-?\d{1,3}(?:\.\d+)?)\/(-?\d{1,3}(?:\.\d+)?)/);
+  if(m)return {lat:m[1],lon:m[2]};
+  m=String(t).match(/(-?\d{1,3}\.\d{2,})\s*[,;\/]\s*(-?\d{1,3}\.\d{2,})/);
+  if(m&&Math.abs(+m[1])<=90&&Math.abs(+m[2])<=180)return {lat:m[1],lon:m[2]};
+  return null;
+}
+function lienCarte(lieu){
+  const c=coordsDans(lieu);
+  return c?('https://cartes.app/#16/'+c.lat+'/'+c.lon):'https://cartes.app/#13.19/43.11989/5.94961';
+}
+function ouvrirCarte(){
+  const v=document.getElementById('fLieu').value;
+  window.open(lienCarte(v),'_blank','noopener');
+}
+
 /* --- popup prochains événements d'un agenda (légende) --- */
 function agPopup(agId){openModal('agpop',agId)}
 function agPopupModal(m,agId){
@@ -505,7 +523,7 @@ function eventModal(m,evId,dateCible){
   +'<div><label>Visibilité</label><select id="fVis"><option value="0"'+(ev&&!ev.priv?' selected':'')+'>Tous (défaut)</option><option value="1"'+(ev&&ev.priv?' selected':'')+'>🔒 Privé — seulement mon agenda</option></select></div></div>'
   +'<label>Rappel (notification dans l\'appli)</label><select id="fRap"><option value="0">Aucun</option><option value="10">10 min avant</option><option value="30"'+((ev?ev.rappel:DB.rappelDef)===30?' selected':'')+'>30 min avant</option><option value="60">1 h avant</option><option value="1440">1 jour avant</option></select>'
   +'<label>Lieu</label><input type="text" id="fLieu" value="'+(ev?esc(ev.lieu||''):'')+'" placeholder="Adresse du lieu…">'
-  +'<div class="btns" style="justify-content:flex-start;margin:2px 0 8px"><a class="sec" href="https://cartes.app/#13.19/43.11989/5.94961" target="_blank" rel="noopener">🔍 Chercher sur la carte</a><span style="font-size:.72rem;color:#94a3b8;align-self:center">cartes.app s’ouvre autour de Toulon : cherchez, copiez l’adresse et collez-la dans « Lieu »</span></div>'
+  +'<div class="btns" style="justify-content:flex-start;margin:2px 0 8px"><button type="button" class="sec" onclick="ouvrirCarte()">📍 Ouvrir sur la carte</button><span style="font-size:.72rem;color:#94a3b8;align-self:center">'+(coordsDans(ev&&ev.lieu)?'Coordonnées détectées : la carte s’ouvre directement dessus.':'Collez des coordonnées (ex. 43.11989, 5.94961) ou un lien cartes.app dans « Lieu », puis rouvrez la carte : elle s’ouvre directement dessus. Sans coordonnées, elle s’ouvre autour de Toulon.')+'</span></div>'
   +'<label>Notes</label><textarea id="fNotes" rows="2">'+(ev?esc(ev.notes||''):'')+'</textarea>'
   +'<label>📧 Invitation par mail (optionnel)</label><div class="ligne"><input type="email" id="fMail" placeholder="adresse@exemple.fr" style="flex:1"><button type="button" class="sec" onclick="inviteMail()">📧 Inviter</button></div>'
   +'<div class="info" style="font-size:.72rem">Télécharge l’invitation calendrier (.ics, avec rappel 1 h) et ouvre un brouillon de mail pré-rempli : joignez le fichier téléchargé, puis envoyez. Un mail ne peut pas recevoir de pièce jointe automatiquement : c’est une limite universelle.</div>'
